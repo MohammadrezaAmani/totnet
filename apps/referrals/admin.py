@@ -616,6 +616,8 @@ class ChallengeProgramAdmin(ScopedReferralAdmin):
         "offer_trigger",
         "offer_delay_minutes",
         "duration_days",
+        "offer_valid_hours", "offer_reminder_after_hours",
+        "active_reminder_first_after_hours", "active_reminder_final_after_hours",
         "success_multiplier",
         "failure_multiplier",
         "require_referral_join_during_challenge",

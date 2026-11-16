@@ -350,7 +350,7 @@ class AdminControlMixin:
                     callback,
                     user,
                     "chedit",
-                    "مقدار جدید را وارد کنید (تأخیر به دقیقه، مدت چالش به روز):",
+                    "مقدار جدید را وارد کنید (تأخیر به دقیقه، مدت به روز و یادآوری‌ها به ساعت):",
                     field=parts[1],
                     back="ac:challenge",
                 )
@@ -701,6 +701,9 @@ class AdminControlMixin:
             f"مبدأ پیشنهاد: {p.get_offer_trigger_display()}\n"
             f"تأخیر پیشنهاد: {p.offer_delay_minutes if p.offer_delay_minutes is not None else 'تنظیم نشده'} دقیقه\n"
             f"مدت چالش: {p.duration_days if p.duration_days is not None else 'تنظیم نشده'} روز\n"
+            f"مهلت پیشنهاد: {p.offer_valid_hours} ساعت\n"
+            f"یادآوری پیشنهاد: {p.offer_reminder_after_hours} ساعت پس از ارسال\n"
+            f"یادآوری چالش: {p.active_reminder_first_after_hours} و {p.active_reminder_final_after_hours} ساعت پس از شروع\n"
             f"عضویت در بازه چالش: {'الزامی' if p.require_referral_join_during_challenge else 'غیراجباری'}\n"
         )
         rows = [
@@ -709,6 +712,10 @@ class AdminControlMixin:
                 ("name", "نام"),
                 ("offer_delay_minutes", "تأخیر پیشنهاد"),
                 ("duration_days", "مدت چالش"),
+                ("offer_valid_hours", "مهلت پیشنهاد (ساعت)"),
+                ("offer_reminder_after_hours", "یادآوری پیشنهاد (ساعت)"),
+                ("active_reminder_first_after_hours", "یادآوری اول چالش (ساعت)"),
+                ("active_reminder_final_after_hours", "یادآوری دوم چالش (ساعت)"),
                 ("success_multiplier", "ضریب موفقیت"),
                 ("failure_multiplier", "ضریب شکست"),
                 ("intro_text", "متن شرایط"),
@@ -1100,6 +1107,8 @@ class AdminControlMixin:
                 field = d["field"]
                 if field not in {
                     "name", "intro_text", "offer_delay_minutes", "duration_days",
+                    "offer_valid_hours", "offer_reminder_after_hours",
+                    "active_reminder_first_after_hours", "active_reminder_final_after_hours",
                     "success_multiplier", "failure_multiplier",
                 }:
                     raise ValidationError("فیلد نامعتبر است.")

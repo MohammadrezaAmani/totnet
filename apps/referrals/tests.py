@@ -446,6 +446,7 @@ class PropzinoChallengeTests(TestCase):
         )
         self.challenge_program = ChallengeProgram.objects.create(
             brand=self.brand, name="پراپزینو", is_active=True, duration_days=7,
+            offer_delay_minutes=0,
             success_multiplier=Decimal("2"), failure_multiplier=Decimal("0.5"),
         )
         self.card = PaymentCard.objects.create(
@@ -716,6 +717,36 @@ class PropzinoChallengeTests(TestCase):
             wallet=self.wallet,
             transaction_type=WalletTransaction.TransactionType.REFERRAL_REWARD,
         ).count(), 2)
+
+    def test_each_challenge_purchase_announces_pending_pill_once_without_cashout(self):
+        from unittest.mock import patch
+        from apps.referrals.models import GamificationNotification
+
+        self.referrer.telegram_id = 900000115
+        self.referrer.save(update_fields=["telegram_id"])
+        challenge = self._activate(target=3)
+        with patch("apps.referrals.tasks._publish_notification"):
+            with self.captureOnCommitCallbacks(execute=True):
+                _, payment = self._purchase()
+                self.assertEqual(
+                    award_level_one_referral_for_payment(payment_id=str(payment.payment_id)),
+                    Decimal("1"),
+                )
+        notice = GamificationNotification.objects.get(
+            dedupe_key=f"challenge-pill:{challenge.referral_events.get().pk}",
+        )
+        self.assertIn("💊پراپزینو💊", notice.metadata["delivery_payload"]["text"])
+        self.assertIn("۲ معرفی", notice.metadata["delivery_payload"]["text"])
+        reward = challenge.referral_events.get().reward
+        reward.refresh_from_db()
+        self.assertEqual(reward.status, ReferralReward.RewardStatus.PENDING)
+        self.assertEqual(reward.reward_type, "challenge_point")
+        self.assertFalse(reward.is_cashed_out)
+        self.wallet.refresh_from_db()
+        self.assertEqual(self.wallet.balance, Decimal("100.00"))
+        self.assertEqual(GamificationNotification.objects.filter(
+            dedupe_key=notice.dedupe_key,
+        ).count(), 1)
 
     def test_challenge_purchase_does_not_emit_ordinary_pill_notification(self):
         from apps.referrals.tasks import _earned_pill_purchase_message

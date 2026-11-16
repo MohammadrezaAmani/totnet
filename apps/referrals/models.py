@@ -835,6 +835,10 @@ class ChallengeProgram(models.Model):
         null=True, blank=True, help_text="مثلاً ۶۰ = یک ساعت، ۳۰۰ = پنج ساعت؛ از مبدأ انتخاب‌شده."
     )
     duration_days = models.PositiveSmallIntegerField(null=True, blank=True)
+    offer_valid_hours = models.PositiveSmallIntegerField(default=24)
+    offer_reminder_after_hours = models.PositiveSmallIntegerField(default=14)
+    active_reminder_first_after_hours = models.PositiveSmallIntegerField(default=48)
+    active_reminder_final_after_hours = models.PositiveSmallIntegerField(default=72)
     success_multiplier = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
     failure_multiplier = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
     require_referral_join_during_challenge = models.BooleanField(
@@ -865,6 +869,15 @@ class ChallengeProgram(models.Model):
             errors["offer_delay_minutes"] = "تأخیر پیشنهاد چالش را تنظیم کنید."
         if self.is_active and (self.success_multiplier is None or self.failure_multiplier is None):
             errors["success_multiplier"] = "ضرایب موفقیت و شکست را تنظیم کنید."
+        if (self.offer_valid_hours is None or self.offer_valid_hours < 1 or
+                self.offer_reminder_after_hours is None or
+                self.offer_reminder_after_hours >= self.offer_valid_hours):
+            errors["offer_reminder_after_hours"] = "یادآوری پیشنهاد باید قبل از پایان مهلت باشد."
+        if (self.is_active and self.duration_days and
+                (self.active_reminder_first_after_hours < 1 or
+                 self.active_reminder_first_after_hours >= self.active_reminder_final_after_hours or
+                 self.active_reminder_final_after_hours >= self.duration_days * 24)):
+            errors["active_reminder_final_after_hours"] = "زمان یادآوری‌ها باید داخل بازه چالش باشد."
         if self.success_multiplier is not None and (
             not self.success_multiplier.is_finite() or self.success_multiplier <= 0
         ):
@@ -927,6 +940,7 @@ class UserChallenge(models.Model):
         ACTIVE = "active", "Active"
         SUCCEEDED = "succeeded", "Succeeded"
         FAILED = "failed", "Failed"
+        EXPIRED = "expired", "Expired"
 
     user = models.ForeignKey(
         "accounts.User", on_delete=models.CASCADE, related_name="challenges"
@@ -948,6 +962,10 @@ class UserChallenge(models.Model):
         max_length=24, choices=Status.choices, default=Status.OFFERED
     )
     offered_at = models.DateTimeField(default=timezone.now)
+    offer_expires_at = models.DateTimeField(null=True, blank=True)
+    offer_reminder_at = models.DateTimeField(null=True, blank=True)
+    first_reminder_at = models.DateTimeField(null=True, blank=True)
+    final_reminder_at = models.DateTimeField(null=True, blank=True)
     accepted_at = models.DateTimeField(null=True, blank=True)
     declined_at = models.DateTimeField(null=True, blank=True)
     starts_at = models.DateTimeField(null=True, blank=True)
@@ -982,6 +1000,8 @@ class UserChallenge(models.Model):
         indexes = [
             models.Index(fields=["brand", "status", "ends_at"]),
             models.Index(fields=["user", "status"]),
+            models.Index(fields=["status", "offer_expires_at"], name="ch_offer_exp_idx"),
+            models.Index(fields=["status", "offer_reminder_at"], name="ch_offer_rem_idx"),
         ]
 
 

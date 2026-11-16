@@ -13,9 +13,10 @@ from apps.bot.models import BotState
 from apps.orders.models import AdminReceiptMessage, Payment, PaymentCard
 from apps.referrals.gamification import (
     ChallengeError, choose_challenge_tier, create_challenge_entry_payment,
-    decline_challenge,
+    decline_challenge, expire_challenge_offer,
 )
 from apps.referrals.models import UserChallenge
+from apps.referrals.notifications import format_time_remaining, persian_number
 
 from .base import BaseHandler
 
@@ -39,23 +40,24 @@ class ChallengesHandler(BaseHandler):
         )
         return (
             "📑<b>شرایط چالش:</b>\n"
-            f"۱- مبلغ ورودی پس از پایان چالش ({program.duration_days} روز)، "
+            f"۱- مبلغ ورودی پس از پایان چالش ({persian_number(program.duration_days)} روز)، "
             "بدون قید و شرط به کیف پول شما برمی‌گردد.\n"
             f"۲- ارزش امتیازات این چالش {success_text} حالت عادی است.\n"
-            "۳- در صورت تکمیل سطح انتخابی، امتیازات چالش را با ارزش ویژه دریافت می‌کنید.\n"
-            f"۴- در صورت تکمیل‌نشدن سطح، معرفی‌های موفق با {failure_text} نرخ عادی محاسبه می‌شوند.\n\n"
-            "🦠معرفی موفق یعنی کاربر یکتایی که در زمان چالش با لینک شما وارد شده "
-            "و اولین خرید موفقش را پیش از پایان چالش انجام داده باشد. "
-            "خریدهای بعدی او با نرخ عادی محاسبه می‌شوند."
+            "۳- قرص‌های چالش تا زمان پایان چالش جدا از جعبه عادی نگهداری می‌شوند.\n"
+            f"۴- در صورت تکمیل تارگت انتخابی، ارزش امتیازات ویژه با ضریب {success_text} محاسبه می‌شود. "
+            f"در غیر این صورت معرفی‌های موفق با {failure_text} نرخ عادی محاسبه می‌شوند.\n\n"
+            "🦠معرفی موفق یعنی کاربر جدید به‌واسطه شما در زمان فعال بودن چالش "
+            "اولین خرید خودش را انجام دهد."
         )
 
     def _tips(self):
         return (
             "🔬<b>دو نکته:</b>\n"
-            "💉اشتراکی که هنوز با آن اتصال انجام نشده باشد، زمان و حجم مصرف‌نشده‌اش حفظ می‌شود.\n\n"
+            "💉اشتراکی که هنوز با آن اتصال انجام نشده باشد، زمان و حجم مصرف‌نشده‌اش حفظ می‌شود. "
+            "در نتیجه کاربر دعوت‌شده می‌تواند خرید انجام دهد و بعداً از اشتراک خودش استفاده کند.\n\n"
             "💉اگر کاربر با لینک شما وارد شود اما بعد از پایان چالش خرید کند، "
             "پاداش خرید مطابق حالت عادی محاسبه می‌شود.\n\n"
-            "سطح چالش خودت رو با دقت انتخاب کن! 😉"
+            "تارگت چالش خودت رو با دقت انتخاب کن! 😉"
         )
 
     async def _current(self, user):
@@ -66,6 +68,11 @@ class ChallengesHandler(BaseHandler):
     async def show_active_challenges(self, callback: types.CallbackQuery):
         user, _ = await self.get_or_create_user(callback.from_user)
         challenge = await self._current(user)
+        if (challenge and challenge.status in {UserChallenge.Status.OFFERED, UserChallenge.Status.AWAITING_FUNDS}
+                and challenge.offer_expires_at and challenge.offer_expires_at <= timezone.now()):
+            challenge = await sync_to_async(expire_challenge_offer, thread_sensitive=True)(challenge_id=challenge.pk)
+        if challenge and challenge.status == UserChallenge.Status.EXPIRED:
+            challenge = None
         if challenge and challenge.status in {UserChallenge.Status.SUCCEEDED, UserChallenge.Status.FAILED}:
             if challenge.settled_at and challenge.settled_at < timezone.now() - timedelta(hours=72):
                 challenge = None
@@ -76,6 +83,8 @@ class ChallengesHandler(BaseHandler):
             text = (f"🏆 <b>چالش ویژه {escape(challenge.program.name)}</b>\n\n"
                     "این فرصت فقط یک‌بار به شما ارائه می‌شود.\n"
                     "مایل به مشاهده شرایط هستید؟")
+            if challenge.offer_expires_at:
+                text += f"\n\n⏳ فرصت باقی‌مانده: {format_time_remaining(challenge.offer_expires_at)}"
             rows = [
                 [{"text": "✅ بله", "callback_data": f"challenge_accept_{challenge.pk}"},
                  {"text": "❌ خیر", "callback_data": f"challenge_decline_{challenge.pk}"}],
@@ -83,8 +92,10 @@ class ChallengesHandler(BaseHandler):
             ]
         elif challenge.status == UserChallenge.Status.AWAITING_FUNDS:
             text = (f"🏆 <b>{escape(challenge.program.name)}</b>\n\n"
-                    f"🎯 هدف: {challenge.target_referrals} معرفی موفق\n"
+                    f"🎯 تارگت: {challenge.target_referrals} معرفی موفق\n"
                     f"💳 مبلغ ورودی نقدی: {self.format_price(challenge.entry_amount, self.brand.currency)}")
+            if challenge.offer_expires_at:
+                text += f"\n⏳ فرصت باقی‌مانده: {format_time_remaining(challenge.offer_expires_at)}"
             if challenge.entry_payment_id and challenge.entry_payment.status in {
                 Payment.PaymentStatus.PENDING, Payment.PaymentStatus.AWAITING_CONFIRMATION,
             }:
@@ -100,7 +111,7 @@ class ChallengesHandler(BaseHandler):
             remaining = max(0, math.ceil((challenge.ends_at - timezone.now()).total_seconds() / 86400))
             text = (
                 f"🏆 <b>{escape(challenge.program.name)} — فعال</b>\n\n"
-                f"🎯 هدف: {challenge.target_referrals} معرفی موفق\n"
+                f"🎯 تارگت: {challenge.target_referrals} معرفی موفق\n"
                 f"✅ پیشرفت: {challenge.successful_referrals} از {challenge.target_referrals}\n"
                 f"⏳ زمان باقی‌مانده: {remaining} روز\n"
                 f"🧊 وجه ورودی: {self.format_price(challenge.entry_amount, self.brand.currency)}\n\n"
@@ -111,8 +122,10 @@ class ChallengesHandler(BaseHandler):
                 [{"text": "📑 توضیحات کامل چالش", "callback_data": f"challenge_terms_{challenge.pk}"}],
                 [{"text": "🔙 بازگشت", "callback_data": "main_menu"}],
             ]
-        elif challenge.status == UserChallenge.Status.DECLINED:
-            text = "این فرصت قبلاً رد شده است."
+        elif challenge.status in {UserChallenge.Status.DECLINED, UserChallenge.Status.EXPIRED}:
+            text = ("مهلت شرکت در این چالش به پایان رسیده است."
+                    if challenge.status == UserChallenge.Status.EXPIRED
+                    else "این فرصت قبلاً رد شده است.")
             rows = [[{"text": "🔙 بازگشت", "callback_data": "main_menu"}]]
         else:
             result = "✅ تکمیل شد" if challenge.status == UserChallenge.Status.SUCCEEDED else "⏳ مهلت به پایان رسید"
@@ -134,7 +147,8 @@ class ChallengesHandler(BaseHandler):
             pk=challenge_id, user=user, brand=self.brand,
             status__in=[UserChallenge.Status.OFFERED, UserChallenge.Status.AWAITING_FUNDS]
         ).select_related("program").afirst()
-        if not challenge or page not in (1, 2, 3):
+        if (not challenge or page not in (1, 2, 3)
+                or (challenge.offer_expires_at and challenge.offer_expires_at <= timezone.now())):
             await callback.answer("این صفحه در دسترس نیست.", show_alert=True)
             return
         if page == 1:
@@ -145,14 +159,14 @@ class ChallengesHandler(BaseHandler):
             rows = [[{"text": "بعدی", "callback_data": f"challenge_page_{challenge.pk}_3"}],
                     [{"text": "🔙 بازگشت", "callback_data": f"challenge_page_{challenge.pk}_1"}]]
         else:
-            text = self._tips() + "\n\n<b>سطح چالش را انتخاب کنید:</b>"
+            text = self._tips() + "\n\n<b>تارگت چالش را انتخاب کنید:</b>"
             rows = []
             async for tier in challenge.program.tiers.filter(is_active=True).order_by("display_order", "target_referrals"):
                 rows.append([{"text": (f"معرفی {tier.target_referrals} نفر — ورودی "
                                         f"{self.format_price(tier.entry_fee, self.brand.currency)}"),
                               "callback_data": f"challenge_tier_{tier.pk}"}])
             if not rows:
-                text += "\nسطح فعالی تعریف نشده است."
+                text += "\nتارگت فعالی تعریف نشده است."
             rows.append([{"text": "🔙 بازگشت", "callback_data": f"challenge_page_{challenge.pk}_2"}])
         rows.append([{"text": "🏠 منوی اصلی", "callback_data": "main_menu"}])
         await self.edit_message_with_keyboard(callback.message.chat.id, callback.message.message_id,
@@ -203,8 +217,11 @@ class ChallengesHandler(BaseHandler):
         challenge = await UserChallenge.objects.filter(
             pk=challenge_id, user=user, brand=self.brand, status=UserChallenge.Status.AWAITING_FUNDS,
         ).select_related("entry_payment", "program").afirst()
-        if not challenge:
-            await callback.answer("چالش در انتظار پرداخت نیست.", show_alert=True)
+        if not challenge or (challenge.offer_expires_at and challenge.offer_expires_at <= timezone.now()
+                             and not (challenge.entry_payment_id and challenge.entry_payment.status in {
+                                 Payment.PaymentStatus.PENDING, Payment.PaymentStatus.AWAITING_CONFIRMATION,
+                             })):
+            await callback.answer("مهلت پرداخت چالش به پایان رسیده است.", show_alert=True)
             return
         if challenge.entry_payment_id and challenge.entry_payment.status in {
             Payment.PaymentStatus.PENDING, Payment.PaymentStatus.AWAITING_CONFIRMATION,
@@ -230,9 +247,10 @@ class ChallengesHandler(BaseHandler):
             pk=challenge_id, user=user, brand=self.brand, status=UserChallenge.Status.AWAITING_FUNDS
         ).select_related("entry_payment", "program").afirst()
         card = await PaymentCard.objects.filter(pk=card_id, brand=self.brand, is_active=True).afirst()
-        if not challenge or not card or (challenge.entry_payment_id and challenge.entry_payment.status in {
+        if (not challenge or not card or (challenge.offer_expires_at and challenge.offer_expires_at <= timezone.now())
+                or (challenge.entry_payment_id and challenge.entry_payment.status in {
             Payment.PaymentStatus.PENDING, Payment.PaymentStatus.AWAITING_CONFIRMATION,
-        }):
+        })):
             await callback.answer("پرداخت در دسترس نیست.", show_alert=True)
             return
         await self.update_user_state(user, BotState.StateType.PAYMENT_PROCESS, {

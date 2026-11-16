@@ -55,6 +55,14 @@ def validate_challenge_configuration(program):
         raise ValidationError("مدت چالش باید در تنظیمات ثبت شود.")
     if program.offer_delay_minutes is None:
         raise ValidationError("تأخیر پیشنهاد چالش را تنظیم کنید.")
+    if (program.offer_valid_hours is None or
+            program.offer_reminder_after_hours is None or
+            program.active_reminder_first_after_hours is None or
+            program.active_reminder_final_after_hours is None or
+            program.offer_valid_hours < 1 or
+            not 0 <= program.offer_reminder_after_hours < program.offer_valid_hours or
+            not 0 < program.active_reminder_first_after_hours < program.active_reminder_final_after_hours < program.duration_days * 24):
+        raise ValidationError("زمان‌بندی پیشنهاد و یادآوری‌های چالش معتبر نیست.")
     if program.success_multiplier is None or program.failure_multiplier is None:
         raise ValidationError("ضرایب موفقیت و شکست را تنظیم کنید.")
     for value, field, zero_allowed in (

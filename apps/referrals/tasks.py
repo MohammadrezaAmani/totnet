@@ -14,7 +14,8 @@ from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from celery import shared_task
 from django.conf import settings
 from django.db import IntegrityError, transaction
-from django.db.models import DecimalField, Exists, F, Max, OuterRef, Q, Sum, Value
+from django.db.models import CharField, DecimalField, Exists, F, Max, OuterRef, Q, Sum, Value
+from django.db.models.functions import Cast, Concat
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
@@ -116,8 +117,11 @@ def deliver_gamification_notification(self, notification_id):
             # A purchased gift handover is a transactional fulfillment notice,
             # not opt-in marketing. The buyer must still receive the unique
             # voucher even when promotional notifications are disabled.
-            transactional = metadata.get("event") in {"gift_handover", "gift_referral_handover", "gift_unclaimed_reminder", "challenge_started", "challenge_settled"}
+            transactional = metadata.get("event") in {"gift_handover", "gift_referral_handover", "gift_unclaimed_reminder", "challenge_started", "challenge_settled", "challenge_pill"}
             if (opted_out and not transactional) or not notification.user.is_active:
+                metadata["delivery_abandoned"] = True
+                notification.metadata = metadata
+                notification.save(update_fields=["metadata"])
                 return False
             if notification.rule_id:
                 if not notification.rule.is_active:
@@ -149,7 +153,33 @@ def deliver_gamification_notification(self, notification_id):
                     return False
             if notification.notification_type == "challenge_offer":
                 challenge_id = metadata.get("challenge_id")
-                if challenge_id and not UserChallenge.objects.filter(pk=challenge_id, status="offered", program__is_active=True).exists():
+                if challenge_id and not UserChallenge.objects.filter(
+                    pk=challenge_id, status=UserChallenge.Status.OFFERED,
+                    offer_expires_at__isnull=True, program__is_active=True,
+                ).exists():
+                    metadata["delivery_abandoned"] = True
+                    notification.metadata = metadata
+                    notification.save(update_fields=["metadata"])
+                    return False
+            if metadata.get("event") == "challenge_offer_reminder":
+                if not UserChallenge.objects.filter(
+                    pk=metadata.get("challenge_id"), status=UserChallenge.Status.OFFERED,
+                    offer_expires_at__gt=timezone.now(), program__is_active=True,
+                ).exists():
+                    metadata["delivery_abandoned"] = True
+                    notification.metadata = metadata
+                    notification.save(update_fields=["metadata"])
+                    return False
+            if metadata.get("event") == "challenge_active_reminder":
+                challenge = UserChallenge.objects.filter(
+                    pk=metadata.get("challenge_id"), status=UserChallenge.Status.ACTIVE,
+                    successful_referrals__lt=F("target_referrals"), ends_at__gt=timezone.now(),
+                ).first()
+                if (not challenge or (metadata.get("phase") == "first" and
+                                      challenge.final_reminder_at and challenge.final_reminder_at <= timezone.now())):
+                    metadata["delivery_abandoned"] = True
+                    notification.metadata = metadata
+                    notification.save(update_fields=["metadata"])
                     return False
             if not payload or notification.brand.status != "active":
                 return False
@@ -191,6 +221,20 @@ def deliver_gamification_notification(self, notification_id):
             notification.metadata = metadata
             notification.sent_at = timezone.now()
             notification.save(update_fields=["sent_at", "metadata"])
+            if notification.notification_type == GamificationNotification.NotificationType.CHALLENGE_OFFER:
+                challenge = UserChallenge.objects.select_related("program").filter(
+                    pk=metadata.get("challenge_id"), status=UserChallenge.Status.OFFERED,
+                    offer_expires_at__isnull=True,
+                ).first()
+                if challenge:
+                    challenge.offered_at = notification.sent_at
+                    challenge.offer_expires_at = notification.sent_at + timedelta(
+                        hours=challenge.program.offer_valid_hours,
+                    )
+                    challenge.offer_reminder_at = notification.sent_at + timedelta(
+                        hours=challenge.program.offer_reminder_after_hours,
+                    )
+                    challenge.save(update_fields=["offered_at", "offer_expires_at", "offer_reminder_at", "updated_at"])
             return True
     except GamificationNotification.DoesNotExist:
         return False
@@ -858,6 +902,13 @@ def reconcile_confirmed_challenge_purchases(*, challenge_id: int) -> int:
     return recovered
 
 
+def _not_yet_notified(queryset, *, prefix):
+    exists = GamificationNotification.objects.filter(
+        dedupe_key=Concat(Value(prefix), Cast(OuterRef("pk"), CharField())),
+    )
+    return queryset.annotate(_notification_exists=Exists(exists)).filter(_notification_exists=False)
+
+
 @shared_task
 def run_gamification_notifications(limit: int = 500):
     """Drive survey/referral/challenge/expiry notifications and challenge settlement."""
@@ -891,6 +942,8 @@ def run_gamification_notifications(limit: int = 500):
         "referral_intro": 0,
         "challenge_offer": 0,
         "challenge_reminder": 0,
+        "challenge_offer_reminder": 0,
+        "expired_offers": 0,
         "expiry": 0,
         "settled": 0,
     }
@@ -936,32 +989,70 @@ def run_gamification_notifications(limit: int = 500):
         except Exception:
             logger.exception("Could not reconcile or settle expired challenge %s", challenge)
 
-    # 5/3/1 day reminders while active.
-    active = UserChallenge.objects.filter(
-        status=UserChallenge.Status.ACTIVE, ends_at__gt=now
-    ).select_related("user", "program", "tier")
-    for challenge in active.iterator(chunk_size=200):
-        remaining_seconds = (challenge.ends_at - now).total_seconds()
-        days_left = max(1, math.ceil(remaining_seconds / 86400))
-        if days_left not in {5, 3, 1}:
-            continue
+    # Offer expiration is measured from successful Telegram delivery, not from queueing.
+    from .gamification import expire_challenge_offer
+    expired = UserChallenge.objects.filter(
+        status__in=(UserChallenge.Status.OFFERED, UserChallenge.Status.AWAITING_FUNDS),
+        offer_expires_at__lte=now,
+    ).exclude(entry_payment__status__in=(
+        Payment.PaymentStatus.PENDING, Payment.PaymentStatus.AWAITING_CONFIRMATION,
+    )).order_by("offer_expires_at", "pk")
+    for pk in list(expired.values_list("pk", flat=True)[:limit]):
+        if expire_challenge_offer(challenge_id=pk).status == UserChallenge.Status.EXPIRED:
+            counters["expired_offers"] += 1
+
+    from .notifications import persian_number
+    offer_candidates = _not_yet_notified(
+        UserChallenge.objects.filter(
+            status=UserChallenge.Status.OFFERED,
+            offer_reminder_at__lte=now,
+            offer_expires_at__gt=now,
+            tier__isnull=True,
+            program__is_active=True,
+        ), prefix="challenge-offer-reminder:",
+    ).select_related("user", "program").order_by("offer_reminder_at", "pk")
+    for challenge in offer_candidates[:limit]:
+        remaining_hours = max(1, math.ceil((challenge.offer_expires_at - now).total_seconds() / 3600))
         if _queue_once(
-            user=challenge.user,
-            brand_id=challenge.brand_id,
+            user=challenge.user, brand_id=challenge.brand_id,
             notification_type=GamificationNotification.NotificationType.CHALLENGE_REMINDER,
-            dedupe_key=f"challenge-reminder:{challenge.pk}:{days_left}",
-            text=(
-                f"⏳ فقط {days_left} روز تا تکمیل چالش ویژه {escape(challenge.program.name)} "
-                "و دریافت امتیاز بزرگ آن فرصت دارید."
-            ),
-            buttons_data=[
-                [{"text": "🏆 مشاهده چالش", "callback_data": "active_challenges"}]
-            ],
-            metadata={"challenge_id": challenge.pk, "days_left": days_left},
+            dedupe_key=f"challenge-offer-reminder:{challenge.pk}",
+            text=f"فقط {persian_number(remaining_hours)} ساعت فرصت دارید تا در چالش {escape(challenge.program.name)} شرکت کنید!",
+            buttons_data=[[{"text": "🏆 بخش چالش‌ها", "callback_data": "active_challenges"}]],
+            metadata={"challenge_id": challenge.pk, "event": "challenge_offer_reminder"},
         ):
-            counters["challenge_reminder"] += 1
-            if counters["challenge_reminder"] >= limit:
-                break
+            counters["challenge_offer_reminder"] += 1
+
+    # Reminders only while the challenge is active and its selected target is incomplete.
+    active = UserChallenge.objects.filter(
+        status=UserChallenge.Status.ACTIVE, ends_at__gt=now,
+        successful_referrals__lt=F("target_referrals"),
+    )
+    for phase, field, prefix, line in (
+        ("first", "first_reminder_at", "challenge-active-first:",
+         "تکمیل موفق این چالش قدم بزرگی برای رایگان شدن دائمی اشتراک شماست"),
+        ("final", "final_reminder_at", "challenge-active-final:",
+         "خیلی راحت و سریع می‌تونید اشتراک خودتون برای ماه بعد و برای همیشه رایگان کنید!"),
+    ):
+        conditions = {f"{field}__lte": now, f"{field}__isnull": False}
+        qs = active.filter(**conditions)
+        if phase == "first":
+            qs = qs.filter(final_reminder_at__gt=now)
+        qs = _not_yet_notified(qs, prefix=prefix).select_related("user", "program").order_by(field, "pk")
+        for challenge in qs[:limit]:
+            remaining_hours = max(1, math.ceil((challenge.ends_at - now).total_seconds() / 3600))
+            left = max(0, challenge.target_referrals - challenge.successful_referrals)
+            if _queue_once(
+                user=challenge.user, brand_id=challenge.brand_id,
+                notification_type=GamificationNotification.NotificationType.CHALLENGE_REMINDER,
+                dedupe_key=f"{prefix}{challenge.pk}",
+                text=("یادآوری برای تکمیل چالش:\n\n"
+                      f"تنها {persian_number(remaining_hours)} ساعت و {persian_number(left)} معرفی موفق "
+                      f"برای دریافت امتیاز ویژه {escape(challenge.program.name)} فرصت دارید!\n\n{line}"),
+                buttons_data=[[{"text": "🏆 بخش چالش‌ها", "callback_data": "active_challenges"}]],
+                metadata={"challenge_id": challenge.pk, "event": "challenge_active_reminder", "phase": phase},
+            ):
+                counters["challenge_reminder"] += 1
 
     return counters
 
