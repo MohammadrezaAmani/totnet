@@ -4,20 +4,21 @@ Admin configuration for orders app
 
 from django import forms
 from django.contrib import admin
-from apps.accounts.admin_delete import ForceDeleteAdminMixin
 from django.db.models import Sum
 from django.utils import timezone
 from django.utils.html import format_html
 
+from apps.accounts.admin_delete import ForceDeleteAdminMixin
+
 from .models import (
+    CardTransferQuote,
     Coupon,
     CouponUsage,
     CryptoCurrency,
+    GiftVoucher,
     Order,
     Payment,
     PaymentCard,
-    CardTransferQuote,
-    GiftVoucher,
     PaymentGateway,
     Wallet,
     WalletTransaction,
@@ -31,14 +32,26 @@ class OrderAdminForm(forms.ModelForm):
 
     def clean(self):
         cleaned = super().clean()
-        paid_states = {Order.OrderStatus.PAID, Order.OrderStatus.PROCESSING, Order.OrderStatus.COMPLETED}
+        paid_states = {
+            Order.OrderStatus.PAID,
+            Order.OrderStatus.PROCESSING,
+            Order.OrderStatus.COMPLETED,
+        }
         price = cleaned.get("final_price", self.instance.final_price)
         if cleaned.get("status") in paid_states and price and price > 0:
             total = 0
             if self.instance.pk:
-                total = self.instance.payments.filter(status=Payment.PaymentStatus.CONFIRMED).aggregate(total=Sum("amount"))["total"] or 0
+                total = (
+                    self.instance.payments.filter(
+                        status=Payment.PaymentStatus.CONFIRMED
+                    ).aggregate(total=Sum("amount"))["total"]
+                    or 0
+                )
             if total < price:
-                self.add_error("status", "برای ثبت این وضعیت، کل مبلغ سفارش باید با پرداخت تأییدشده تسویه شده باشد.")
+                self.add_error(
+                    "status",
+                    "برای ثبت این وضعیت، کل مبلغ سفارش باید با پرداخت تأییدشده تسویه شده باشد.",
+                )
         return cleaned
 
 
@@ -60,7 +73,15 @@ class OrderAdmin(ForceDeleteAdminMixin, admin.ModelAdmin):
     )
     list_filter = ("order_type", "status", "brand", "created_at")
     search_fields = ("order_number", "user__username", "plan__name")
-    readonly_fields = ("order_id", "order_number", "created_at", "updated_at", "recipient_claimed_at", "gift_reward_percent", "gift_reward_challenge")
+    readonly_fields = (
+        "order_id",
+        "order_number",
+        "created_at",
+        "updated_at",
+        "recipient_claimed_at",
+        "gift_reward_percent",
+        "gift_reward_challenge",
+    )
     date_hierarchy = "created_at"
 
     fieldsets = (
@@ -69,7 +90,19 @@ class OrderAdmin(ForceDeleteAdminMixin, admin.ModelAdmin):
             {"fields": ("order_id", "order_number", "brand", "user", "plan")},
         ),
         ("Order Type", {"fields": ("order_type", "status", "notes", "admin_notes")}),
-        ("Recipient", {"fields": ("recipient", "recipient_email", "recipient_telegram_username", "recipient_claimed_at", "gift_reward_percent", "gift_reward_challenge")}),
+        (
+            "Recipient",
+            {
+                "fields": (
+                    "recipient",
+                    "recipient_email",
+                    "recipient_telegram_username",
+                    "recipient_claimed_at",
+                    "gift_reward_percent",
+                    "gift_reward_challenge",
+                )
+            },
+        ),
         (
             "Pricing",
             {
@@ -111,7 +144,11 @@ class PaymentAdmin(ForceDeleteAdminMixin, admin.ModelAdmin):
     def payment_purpose(self, obj):
         if hasattr(obj, "entry_challenge"):
             return f"ورودی {obj.entry_challenge.program.name}"
-        return "خرید اشتراک" if obj.order_id else "شارژ کیف پول" if obj.wallet_id else "سایر"
+        return (
+            "خرید اشتراک"
+            if obj.order_id
+            else "شارژ کیف پول" if obj.wallet_id else "سایر"
+        )
 
     list_display = (
         "payment_id",
@@ -204,7 +241,12 @@ class PaymentCardAdmin(ForceDeleteAdminMixin, admin.ModelAdmin):
     )
     list_filter = ("is_active", "brand")
     search_fields = ("brand__name", "bank_name", "cardholder_name")
-    list_editable = ("is_active", "unique_amount_enabled", "display_order", "card_color")
+    list_editable = (
+        "is_active",
+        "unique_amount_enabled",
+        "display_order",
+        "card_color",
+    )
 
     def get_queryset(self, request):
         qs = super().get_queryset(request)
@@ -348,8 +390,22 @@ class CouponUsageAdmin(ForceDeleteAdminMixin, admin.ModelAdmin):
 
 @admin.register(CardTransferQuote)
 class CardTransferQuoteAdmin(ForceDeleteAdminMixin, admin.ModelAdmin):
-    list_display = ("order", "card", "base_amount", "expected_amount", "expires_at", "created_at")
-    readonly_fields = ("order", "card", "base_amount", "expected_amount", "expires_at", "created_at")
+    list_display = (
+        "order",
+        "card",
+        "base_amount",
+        "expected_amount",
+        "expires_at",
+        "created_at",
+    )
+    readonly_fields = (
+        "order",
+        "card",
+        "base_amount",
+        "expected_amount",
+        "expires_at",
+        "created_at",
+    )
     list_filter = ("card__brand", "created_at")
     search_fields = ("order__order_number", "card__card_number")
 
@@ -364,20 +420,41 @@ class CardTransferQuoteAdmin(ForceDeleteAdminMixin, admin.ModelAdmin):
 
     def get_queryset(self, request):
         qs = super().get_queryset(request)
-        return qs if request.user.is_superuser else qs.filter(card__brand__in=request.user.admin_brands.all())
+        return (
+            qs
+            if request.user.is_superuser
+            else qs.filter(card__brand__in=request.user.admin_brands.all())
+        )
 
 
 @admin.register(GiftVoucher)
 class GiftVoucherAdmin(ForceDeleteAdminMixin, admin.ModelAdmin):
-    list_display = ("order", "expires_at", "claimed_by", "claimed_at", "new_member_at_claim", "created_at")
-    readonly_fields = ("order", "gift_link", "expires_at", "claimed_by", "claimed_at", "new_member_at_claim", "created_at")
+    list_display = (
+        "order",
+        "expires_at",
+        "claimed_by",
+        "claimed_at",
+        "new_member_at_claim",
+        "created_at",
+    )
+    readonly_fields = (
+        "order",
+        "gift_link",
+        "expires_at",
+        "claimed_by",
+        "claimed_at",
+        "new_member_at_claim",
+        "created_at",
+    )
     search_fields = ("order__order_number",)
 
-    @admin.display(description='لینک هدیه')
+    @admin.display(description="لینک هدیه")
     def gift_link(self, obj):
         from apps.orders.checkout_links import paid_gift_link
+
         link = paid_gift_link(obj) if obj and obj.pk else None
-        return link or 'نام کاربری ربات در تنظیمات برند ثبت نشده است.'
+        return link or "نام کاربری ربات در تنظیمات برند ثبت نشده است."
+
     list_filter = ("order__brand", "created_at")
 
     def has_add_permission(self, request):
@@ -391,4 +468,8 @@ class GiftVoucherAdmin(ForceDeleteAdminMixin, admin.ModelAdmin):
 
     def get_queryset(self, request):
         qs = super().get_queryset(request)
-        return qs if request.user.is_superuser else qs.filter(order__brand__in=request.user.admin_brands.all())
+        return (
+            qs
+            if request.user.is_superuser
+            else qs.filter(order__brand__in=request.user.admin_brands.all())
+        )

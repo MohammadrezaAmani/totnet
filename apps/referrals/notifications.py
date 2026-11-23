@@ -1,6 +1,7 @@
 """Display helpers for challenge progress notifications."""
-from datetime import datetime
+
 import math
+from datetime import datetime
 
 from django.utils import timezone
 

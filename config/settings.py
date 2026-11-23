@@ -175,7 +175,10 @@ MEDIA_ROOT = Path(config("MEDIA_ROOT", default=str(BASE_DIR / "media")))
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 
-REDIS_URL = config("REDIS_URL", default="redis://localhost:6379/0") or "redis://localhost:6379/0"
+REDIS_URL = (
+    config("REDIS_URL", default="redis://localhost:6379/0")
+    or "redis://localhost:6379/0"
+)
 TELEGRAM_BOT_TOKEN = config("TELEGRAM_BOT_TOKEN", default="").strip()
 CONNECTIX_API_BASE_URL = (
     config("CONNECTIX_BASE_URL", default="https://api.connectix.vip")
@@ -184,11 +187,13 @@ CONNECTIX_API_BASE_URL = (
 CONNECTIX_USERNAME = config("CONNECTIX_USERNAME", default="")
 CONNECTIX_PASSWORD = config("CONNECTIX_PASSWORD", default="")
 CONNECTIX_TIMEOUT_SECONDS = config("CONNECTIX_TIMEOUT_SECONDS", default=20, cast=int)
-BOT_RELOAD_INTERVAL_SECONDS = config(
-    "BOT_RELOAD_INTERVAL_SECONDS", default=5, cast=int
+BOT_RELOAD_INTERVAL_SECONDS = config("BOT_RELOAD_INTERVAL_SECONDS", default=5, cast=int)
+TEMP_DISABLE_2_3_MONTH_PLANS = config(
+    "TEMP_DISABLE_2_3_MONTH_PLANS", default=True, cast=bool
 )
-TEMP_DISABLE_2_3_MONTH_PLANS = config("TEMP_DISABLE_2_3_MONTH_PLANS", default=True, cast=bool)
-PLAN_CATALOG_CACHE_TTL_SECONDS = config("PLAN_CATALOG_CACHE_TTL_SECONDS", default=1800, cast=int)
+PLAN_CATALOG_CACHE_TTL_SECONDS = config(
+    "PLAN_CATALOG_CACHE_TTL_SECONDS", default=1800, cast=int
+)
 
 
 CELERY_BROKER_URL = config("CELERY_BROKER_URL", default=REDIS_URL) or REDIS_URL
@@ -279,9 +284,7 @@ LOGGING = {
         "file": {
             "level": "INFO",
             "class": "logging.FileHandler",
-            "filename": Path(
-                config("LOG_DIR", default=str(BASE_DIR / "logs"))
-            )
+            "filename": Path(config("LOG_DIR", default=str(BASE_DIR / "logs")))
             / "django.log",
             "formatter": "verbose",
         },
@@ -357,15 +360,29 @@ ENABLE_SUPPORT_SYSTEM = config("ENABLE_SUPPORT_SYSTEM", default=True, cast=bool)
 # Existing Telegram uploads can be sent regardless of the cloud upload size cap.
 # File IDs belong to a bot; these environment values only apply to TELEGRAM_BOT_TOKEN.
 ACADEMY_TELEGRAM_FILE_IDS = {
-    ("connectix", "android", "priority1"): config("CONNECTIX_ANDROID_PRIORITY1_FILE_ID", default="").strip(),
-    ("connectix", "android", "priority2"): config("CONNECTIX_ANDROID_PRIORITY2_FILE_ID", default="").strip(),
-    ("connectix", "android", "priority3"): config("CONNECTIX_ANDROID_PRIORITY3_FILE_ID", default="").strip(),
-    ("connectix", "windows", ""): config("CONNECTIX_WINDOWS_FILE_ID", default="").strip(),
+    ("connectix", "android", "priority1"): config(
+        "CONNECTIX_ANDROID_PRIORITY1_FILE_ID", default=""
+    ).strip(),
+    ("connectix", "android", "priority2"): config(
+        "CONNECTIX_ANDROID_PRIORITY2_FILE_ID", default=""
+    ).strip(),
+    ("connectix", "android", "priority3"): config(
+        "CONNECTIX_ANDROID_PRIORITY3_FILE_ID", default=""
+    ).strip(),
+    ("connectix", "windows", ""): config(
+        "CONNECTIX_WINDOWS_FILE_ID", default=""
+    ).strip(),
     ("connectix", "linux", ""): config("CONNECTIX_LINUX_FILE_ID", default="").strip(),
     ("happ", "android", ""): config("HAPP_ANDROID_FILE_ID", default="").strip(),
     ("happ", "windows", ""): config("HAPP_WINDOWS_FILE_ID", default="").strip(),
     ("happ", "linux", ""): config("HAPP_LINUX_FILE_ID", default="").strip(),
-    ("v2rayng", "android", "arm64"): config("V2RAYNG_ANDROID_ARM64_FILE_ID", default="").strip(),
-    ("v2rayng", "android", "arm32"): config("V2RAYNG_ANDROID_ARM32_FILE_ID", default="").strip(),
+    ("v2rayng", "android", "arm64"): config(
+        "V2RAYNG_ANDROID_ARM64_FILE_ID", default=""
+    ).strip(),
+    ("v2rayng", "android", "arm32"): config(
+        "V2RAYNG_ANDROID_ARM32_FILE_ID", default=""
+    ).strip(),
 }
-CONNECTIX_LINUX_DOWNLOAD_URL = config("CONNECTIX_LINUX_DOWNLOAD_URL", default="").strip()
+CONNECTIX_LINUX_DOWNLOAD_URL = config(
+    "CONNECTIX_LINUX_DOWNLOAD_URL", default=""
+).strip()

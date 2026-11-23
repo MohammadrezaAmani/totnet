@@ -3,8 +3,8 @@ Brand Models for Multi-Tenant VPN Platform
 Each brand operates independently with its own configuration
 """
 
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
-from django.core.validators import MinValueValidator, MaxValueValidator
 
 
 class Brand(models.Model):
@@ -39,7 +39,8 @@ class Brand(models.Model):
         help_text="با فعال شدن این گزینه، کاربران جدید فقط با لینک دعوت فعال همین برند وارد می‌شوند. کاربران موجود محدودیتی ندارند.",
     )
     gift_expiry_hours = models.PositiveIntegerField(
-        "مهلت استفاده از هدیه (ساعت)", default=72,
+        "مهلت استفاده از هدیه (ساعت)",
+        default=72,
         validators=[MinValueValidator(1), MaxValueValidator(720)],
         help_text="پیش‌فرض ۷۲ ساعت پس از تأیید کامل پرداخت؛ حداکثر ۷۲۰ ساعت.",
     )
@@ -91,7 +92,8 @@ class BrandConfiguration(models.Model):
 
     referral_system_enabled = models.BooleanField(default=True)
     allow_manual_referrer = models.BooleanField(
-        "اجازه ثبت دستی معرف", default=False,
+        "اجازه ثبت دستی معرف",
+        default=False,
         help_text="فقط کاربران بدون معرف قبلی می‌توانند یک معرف معتبر ثبت کنند.",
     )
     wallet_system_enabled = models.BooleanField(default=True)
@@ -102,7 +104,9 @@ class BrandConfiguration(models.Model):
     max_referrals_per_day = models.PositiveIntegerField(default=100)
 
     operations_channel_id = models.CharField(
-        "کانال رویدادهای روزانه تلگرام", max_length=100, blank=True,
+        "کانال رویدادهای روزانه تلگرام",
+        max_length=100,
+        blank=True,
         help_text="شناسه عددی کانال یا نام کاربری @channel؛ ربات باید در کانال ادمین باشد.",
     )
     custom_fields = models.JSONField(default=dict, blank=True)
@@ -179,7 +183,8 @@ class BrandPaymentMethod(models.Model):
     icon = models.ImageField(upload_to="payment_icons/", null=True, blank=True)
     display_order = models.PositiveIntegerField(default=0)
     button_style = models.CharField(
-        max_length=10, default="primary",
+        max_length=10,
+        default="primary",
         choices=[("primary", "آبی"), ("success", "سبز"), ("danger", "قرمز")],
     )
 

@@ -4,7 +4,6 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
         ("referrals", "0020_challenge_rate_policy_and_broadcast"),
     ]

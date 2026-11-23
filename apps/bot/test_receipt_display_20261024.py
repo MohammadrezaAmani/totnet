@@ -30,16 +30,24 @@ class ReceiptAndFormattingTests(SimpleTestCase):
         bot.send_photo = AsyncMock()
         handler = PurchaseHandler(bot, brand)
         buyer = SimpleNamespace(
-            full_name="Ali <buyer>", username="buyer", telegram_id=123456,
-            get_full_name=lambda: "Ali", referred_by=SimpleNamespace(telegram_id=98765),
+            full_name="Ali <buyer>",
+            username="buyer",
+            telegram_id=123456,
+            get_full_name=lambda: "Ali",
+            referred_by=SimpleNamespace(telegram_id=98765),
         )
         order = SimpleNamespace(
-            order_number="ORD-123", currency="T", user=buyer,
+            order_number="ORD-123",
+            currency="T",
+            user=buyer,
             plan=SimpleNamespace(name="Royal <monthly>"),
         )
         payment = SimpleNamespace(
-            id=33, amount=Decimal("180000.00"), created_at=None,
-            card_number="6037991234567890", cardholder_name="Card & Owner",
+            id=33,
+            amount=Decimal("180000.00"),
+            created_at=None,
+            card_number="6037991234567890",
+            cardholder_name="Card & Owner",
             receipt_reference=None,
         )
 
@@ -49,11 +57,19 @@ class ReceiptAndFormattingTests(SimpleTestCase):
         handler.get_brand_admin_recipients = admins
         handler.format_price = lambda value, currency: "180,000 تومان"
         with patch("apps.bot.handlers.purchase.jalali_date", return_value="1405/08/01"):
-            self.assertTrue(async_to_sync(handler._notify_admin_receipt)(order, payment, "photo-file"))
+            self.assertTrue(
+                async_to_sync(handler._notify_admin_receipt)(
+                    order, payment, "photo-file"
+                )
+            )
         caption = bot.send_photo.await_args.kwargs["caption"]
         self.assertIn("Card &amp; Owner", caption)
-        self.assertIn('خریدار: <a href="tg://user?id=123456">Ali &lt;buyer&gt;</a>', caption)
-        self.assertIn('آیدی عددی خریدار: <a href="tg://user?id=123456">123456</a>', caption)
+        self.assertIn(
+            'خریدار: <a href="tg://user?id=123456">Ali &lt;buyer&gt;</a>', caption
+        )
+        self.assertIn(
+            'آیدی عددی خریدار: <a href="tg://user?id=123456">123456</a>', caption
+        )
         self.assertIn('آیدی عددی معرف: <a href="tg://user?id=98765">98765</a>', caption)
         self.assertEqual(bot.send_photo.await_args.kwargs["parse_mode"], "HTML")
         self.assertIn("Royal &lt;monthly&gt;", caption)
@@ -62,7 +78,9 @@ class ReceiptAndFormattingTests(SimpleTestCase):
         from apps.bot.handlers.purchase import _telegram_profile_link
 
         self.assertEqual(_telegram_profile_link(None, "—"), "—")
-        self.assertEqual(_telegram_profile_link("not-a-number", "Ali & Co"), "Ali &amp; Co")
+        self.assertEqual(
+            _telegram_profile_link("not-a-number", "Ali & Co"), "Ali &amp; Co"
+        )
         self.assertEqual(_telegram_profile_link(0, "—"), "—")
         self.assertEqual(
             _telegram_profile_link(123456, "Ali <buyer>"),
@@ -86,7 +104,9 @@ class ReceiptAndFormattingTests(SimpleTestCase):
 class PaymentAutoDeleteTests(SimpleTestCase):
     def test_broadcast_payload_marks_only_selected_messages_for_deletion(self):
         with patch("utils.message.redis_client.publish") as pub:
-            broadcast_message(brand_id=1, user_ids=[42], text="paid", delete_after_seconds=60)
+            broadcast_message(
+                brand_id=1, user_ids=[42], text="paid", delete_after_seconds=60
+            )
             payload = json.loads(pub.call_args.args[1])
             self.assertEqual(payload["delete_after_seconds"], 60)
             broadcast_message(brand_id=1, user_ids=[42], text="other")
@@ -97,10 +117,16 @@ class PaymentAutoDeleteTests(SimpleTestCase):
         bot.send_message = AsyncMock(return_value=SimpleNamespace(message_id=931))
         with patch("apps.bot.services.broadcaster.aioredis.from_url"):
             subscriber = BroadcastSubscriber(bot, "17")
-        with patch("apps.orders.tasks.delete_transient_payment_message.apply_async") as enqueue:
-            async_to_sync(subscriber._send_single_message)(42, {
-                "text": "paid", "delete_after_seconds": 60,
-            })
+        with patch(
+            "apps.orders.tasks.delete_transient_payment_message.apply_async"
+        ) as enqueue:
+            async_to_sync(subscriber._send_single_message)(
+                42,
+                {
+                    "text": "paid",
+                    "delete_after_seconds": 60,
+                },
+            )
         enqueue.assert_called_once_with(
             kwargs={"brand_id": 17, "chat_id": 42, "message_id": 931},
             countdown=60,
@@ -111,17 +137,28 @@ class PaymentAutoDeleteTests(SimpleTestCase):
         bot.send_message = AsyncMock(return_value=SimpleNamespace(message_id=932))
         with patch("apps.bot.services.broadcaster.aioredis.from_url"):
             subscriber = BroadcastSubscriber(bot, "17")
-        with patch("apps.orders.tasks.delete_transient_payment_message.apply_async") as enqueue:
+        with patch(
+            "apps.orders.tasks.delete_transient_payment_message.apply_async"
+        ) as enqueue:
             async_to_sync(subscriber._send_single_message)(42, {"text": "ordinary"})
         enqueue.assert_not_called()
 
     def test_delivered_notice_can_be_deleted_by_worker(self):
-        with patch("apps.orders.tasks.Brand.objects.filter") as brands, patch("apps.orders.tasks.Bot") as bot_cls:
-            brands.return_value.values_list.return_value.first.return_value = "TEST:token"
+        with (
+            patch("apps.orders.tasks.Brand.objects.filter") as brands,
+            patch("apps.orders.tasks.Bot") as bot_cls,
+        ):
+            brands.return_value.values_list.return_value.first.return_value = (
+                "TEST:token"
+            )
             bot = bot_cls.return_value
             bot.delete_message = AsyncMock(return_value=True)
             bot.session.close = AsyncMock()
-            self.assertTrue(delete_transient_payment_message.run(
-                brand_id=17, chat_id=42, message_id=931,
-            ))
+            self.assertTrue(
+                delete_transient_payment_message.run(
+                    brand_id=17,
+                    chat_id=42,
+                    message_id=931,
+                )
+            )
             bot.delete_message.assert_awaited_once_with(chat_id=42, message_id=931)

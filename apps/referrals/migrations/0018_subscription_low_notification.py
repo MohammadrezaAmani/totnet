@@ -1,4 +1,5 @@
 """Single six-day or low-traffic subscription warning."""
+
 from django.db import migrations, models
 
 

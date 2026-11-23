@@ -4,7 +4,6 @@ from django.db import migrations
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
         ("referrals", "0021_alter_challengebroadcast_id"),
         ("referrals", "0021_propzino_four_day_offers"),

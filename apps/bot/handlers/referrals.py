@@ -10,16 +10,16 @@ from html import escape
 
 from aiogram import types
 from aiogram.types import FSInputFile
-from django.db.models import Exists, F, OuterRef, Q, Sum
 from asgiref.sync import sync_to_async
-from apps.bot.models import BotState
-from apps.brands.models import BrandConfiguration
+from django.db.models import Exists, F, OuterRef, Q, Sum
 from django.utils import timezone
 
-from apps.referrals.models import MarketingMaterial, Referral, ReferralLink
+from apps.bot.models import BotState
+from apps.brands.models import BrandConfiguration
 from apps.orders.models import Order, Payment
-from apps.subscriptions.models import Subscription
+from apps.referrals.models import MarketingMaterial, Referral, ReferralLink
 from apps.referrals.selectors import pill_progress
+from apps.subscriptions.models import Subscription
 
 from .base import BaseHandler
 
@@ -44,7 +44,9 @@ class ReferralsHandler(BaseHandler):
 
     async def get_or_create_referral_link(self, user):
         try:
-            return await ReferralLink.objects.aget(user=user, brand=self.brand, is_default=True)
+            return await ReferralLink.objects.aget(
+                user=user, brand=self.brand, is_default=True
+            )
         except ReferralLink.DoesNotExist:
             if not user.referral_code:
                 user.referral_code = secrets.token_hex(4).upper()
@@ -61,7 +63,11 @@ class ReferralsHandler(BaseHandler):
         """Referrals whose referee has at least one fully-paid positive purchase."""
         paid_orders = (
             Order.objects.filter(
-                Q(user_id=OuterRef("referee_id")) | Q(recipient_id=OuterRef("referee_id"), recipient_claimed_at__isnull=False),
+                Q(user_id=OuterRef("referee_id"))
+                | Q(
+                    recipient_id=OuterRef("referee_id"),
+                    recipient_claimed_at__isnull=False,
+                ),
                 brand=self.brand,
                 final_price__gt=0,
                 status__in=[
@@ -93,17 +99,24 @@ class ReferralsHandler(BaseHandler):
 
         successful_qs = self._successful_referrals_queryset(user)
         successful_referrals = await successful_qs.acount()
-        joined_referrals = await Referral.objects.filter(
-            referrer=user, brand=self.brand
-        ).exclude(status=Referral.ReferralStatus.REJECTED).acount()
+        joined_referrals = (
+            await Referral.objects.filter(referrer=user, brand=self.brand)
+            .exclude(status=Referral.ReferralStatus.REJECTED)
+            .acount()
+        )
         now = timezone.now()
-        active_referrals = await successful_qs.filter(
-            referee__owned_subscriptions__brand=self.brand,
-            referee__owned_subscriptions__status=Subscription.SubscriptionStatus.ACTIVE,
-        ).filter(
-            Q(referee__owned_subscriptions__expires_at__isnull=True)
-            | Q(referee__owned_subscriptions__expires_at__gt=now)
-        ).distinct().acount()
+        active_referrals = (
+            await successful_qs.filter(
+                referee__owned_subscriptions__brand=self.brand,
+                referee__owned_subscriptions__status=Subscription.SubscriptionStatus.ACTIVE,
+            )
+            .filter(
+                Q(referee__owned_subscriptions__expires_at__isnull=True)
+                | Q(referee__owned_subscriptions__expires_at__gt=now)
+            )
+            .distinct()
+            .acount()
+        )
 
         pills = await pill_progress(user_id=user.pk, brand_id=self.brand.pk)
         added_line = (
@@ -132,10 +145,16 @@ class ReferralsHandler(BaseHandler):
             [{"text": "🧰 محتواهای کمکی", "callback_data": "referral_materials"}],
             [{"text": "📈 آمار معرفی", "callback_data": "referral_stats"}],
         ]
-        if not user.referred_by_id and await BrandConfiguration.objects.filter(
-            brand=self.brand, allow_manual_referrer=True,
-        ).aexists():
-            rows.append([{"text": "👥 ثبت دستی معرف", "callback_data": "manual_referrer"}])
+        if (
+            not user.referred_by_id
+            and await BrandConfiguration.objects.filter(
+                brand=self.brand,
+                allow_manual_referrer=True,
+            ).aexists()
+        ):
+            rows.append(
+                [{"text": "👥 ثبت دستی معرف", "callback_data": "manual_referrer"}]
+            )
         rows.append([{"text": "🔙 بازگشت", "callback_data": "main_menu"}])
         keyboard = self.create_keyboard(rows)
 
@@ -154,15 +173,21 @@ class ReferralsHandler(BaseHandler):
     async def start_manual_referrer(self, callback):
         user, _ = await self.get_or_create_user(callback.from_user)
         allowed = await BrandConfiguration.objects.filter(
-            brand=self.brand, allow_manual_referrer=True,
+            brand=self.brand,
+            allow_manual_referrer=True,
         ).aexists()
         if not allowed or user.referred_by_id:
-            await callback.answer("ثبت معرف برای شما فعال نیست یا قبلاً معرف ثبت کرده‌اید.", show_alert=True)
+            await callback.answer(
+                "ثبت معرف برای شما فعال نیست یا قبلاً معرف ثبت کرده‌اید.",
+                show_alert=True,
+            )
             return
-        await self.update_user_state(user, BotState.StateType.REFERRAL_SETUP,
-                                     {"step": "manual_referrer"})
+        await self.update_user_state(
+            user, BotState.StateType.REFERRAL_SETUP, {"step": "manual_referrer"}
+        )
         await self.edit_message_with_keyboard(
-            callback.message.chat.id, callback.message.message_id,
+            callback.message.chat.id,
+            callback.message.message_id,
             "👥 کد معرفی شخص را ارسال کنید. این انتخاب تنها یک بار قابل ثبت است.",
             self.get_back_keyboard("referral_system"),
         )
@@ -170,7 +195,8 @@ class ReferralsHandler(BaseHandler):
 
     async def handle_manual_referrer_message(self, message, user):
         allowed = await BrandConfiguration.objects.filter(
-            brand=self.brand, allow_manual_referrer=True,
+            brand=self.brand,
+            allow_manual_referrer=True,
         ).aexists()
         if not allowed or user.referred_by_id:
             await message.answer("امکان ثبت معرف وجود ندارد.")
@@ -180,14 +206,21 @@ class ReferralsHandler(BaseHandler):
             await message.answer("کد معتبر نیست.")
             return
         from apps.referrals.services import attribute_referral
+
         success = await sync_to_async(attribute_referral)(
-            user_id=user.pk, brand_id=self.brand.pk, code=code,
+            user_id=user.pk,
+            brand_id=self.brand.pk,
+            code=code,
         )
         await self.update_user_state(user, BotState.StateType.MAIN_MENU)
         await self._remove_user_input(message)
         await self.send_message_with_keyboard(
             message.chat.id,
-            "✅ معرف ثبت شد." if success else "❌ کد معتبر نیست یا قبلاً معرف ثبت کرده‌اید.",
+            (
+                "✅ معرف ثبت شد."
+                if success
+                else "❌ کد معتبر نیست یا قبلاً معرف ثبت کرده‌اید."
+            ),
             self.get_back_keyboard("referral_system"),
         )
 
@@ -196,17 +229,24 @@ class ReferralsHandler(BaseHandler):
         user, _ = await self.get_or_create_user(callback.from_user)
         successful_qs = self._successful_referrals_queryset(user)
         successful_referrals = await successful_qs.acount()
-        joined_referrals = await Referral.objects.filter(
-            referrer=user, brand=self.brand
-        ).exclude(status=Referral.ReferralStatus.REJECTED).acount()
+        joined_referrals = (
+            await Referral.objects.filter(referrer=user, brand=self.brand)
+            .exclude(status=Referral.ReferralStatus.REJECTED)
+            .acount()
+        )
         now = timezone.now()
-        active_referrals = await successful_qs.filter(
-            referee__owned_subscriptions__brand=self.brand,
-            referee__owned_subscriptions__status=Subscription.SubscriptionStatus.ACTIVE,
-        ).filter(
-            Q(referee__owned_subscriptions__expires_at__isnull=True)
-            | Q(referee__owned_subscriptions__expires_at__gt=now)
-        ).distinct().acount()
+        active_referrals = (
+            await successful_qs.filter(
+                referee__owned_subscriptions__brand=self.brand,
+                referee__owned_subscriptions__status=Subscription.SubscriptionStatus.ACTIVE,
+            )
+            .filter(
+                Q(referee__owned_subscriptions__expires_at__isnull=True)
+                | Q(referee__owned_subscriptions__expires_at__gt=now)
+            )
+            .distinct()
+            .acount()
+        )
 
         text = f"""
 📈 <b>آمار معرفی</b>
@@ -269,7 +309,10 @@ class ReferralsHandler(BaseHandler):
             rows.append([{"text": "🔙 بازگشت", "callback_data": "referral_system"}])
 
         await self.edit_message_with_keyboard(
-            callback.message.chat.id, callback.message.message_id, text, self.create_keyboard(rows)
+            callback.message.chat.id,
+            callback.message.message_id,
+            text,
+            self.create_keyboard(rows),
         )
         await callback.answer()
 
@@ -312,19 +355,23 @@ class ReferralsHandler(BaseHandler):
             callback.message.chat.id, callback.message.message_id, text, keyboard
         )
 
-        media = material.video if material.material_type == MarketingMaterial.MaterialType.VIDEO else material.image
+        media = (
+            material.video
+            if material.material_type == MarketingMaterial.MaterialType.VIDEO
+            else material.image
+        )
         if media:
             source = None
             try:
                 path = media.path
                 if path and os.path.isfile(path):
                     source = FSInputFile(path)
-            except (AttributeError, NotImplementedError, ValueError):
+            except AttributeError, NotImplementedError, ValueError:
                 source = None
             if source is None:
                 try:
                     url = media.url
-                except (AttributeError, ValueError):
+                except AttributeError, ValueError:
                     url = ""
                 if url.startswith(("http://", "https://")):
                     source = url
@@ -336,15 +383,30 @@ class ReferralsHandler(BaseHandler):
                 budget = 1024 - len(caption_suffix.encode("utf-16-le")) // 2
                 encoded = body.encode("utf-16-le")
                 if len(encoded) // 2 > budget:
-                    body = encoded[: (budget - 1) * 2].decode("utf-16-le", errors="ignore") + "…"
+                    body = (
+                        encoded[: (budget - 1) * 2].decode("utf-16-le", errors="ignore")
+                        + "…"
+                    )
                 caption = escape(body + caption_suffix)
                 try:
                     if material.material_type == MarketingMaterial.MaterialType.VIDEO:
-                        await self.bot.send_video(callback.message.chat.id, video=source, caption=caption, parse_mode="HTML")
+                        await self.bot.send_video(
+                            callback.message.chat.id,
+                            video=source,
+                            caption=caption,
+                            parse_mode="HTML",
+                        )
                     else:
-                        await self.bot.send_photo(callback.message.chat.id, photo=source, caption=caption, parse_mode="HTML")
+                        await self.bot.send_photo(
+                            callback.message.chat.id,
+                            photo=source,
+                            caption=caption,
+                            parse_mode="HTML",
+                        )
                 except Exception as exc:
-                    logger.warning("Could not send referral material %s: %s", material.pk, exc)
+                    logger.warning(
+                        "Could not send referral material %s: %s", material.pk, exc
+                    )
 
         await callback.answer()
 

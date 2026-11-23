@@ -1,5 +1,6 @@
-from django.db import migrations, models
 import re
+
+from django.db import migrations, models
 
 
 def copy_existing_gift_days(apps, schema_editor):
@@ -23,7 +24,8 @@ class Migration(migrations.Migration):
             model_name="subscriptionplan",
             name="gift_days",
             field=models.PositiveSmallIntegerField(
-                "روز هدیه", default=0,
+                "روز هدیه",
+                default=0,
                 help_text="روز هدیه (در سرویس‌دهنده به شکل +3d). فقط برای نمایش؛ ارائه واقعی توسط سرویس‌دهنده انجام می‌شود.",
             ),
         ),

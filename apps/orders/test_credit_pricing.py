@@ -10,8 +10,12 @@ class CreditPricingTests(TestCase):
             with self.subTest(currency=currency):
                 credit = Decimal("84875.40") * scale
                 price = Decimal("180000") * scale
-                self.assertEqual(checkout_rounded_credit(credit, currency), 84000 * scale)
-                self.assertEqual(checkout_payable_price(price, credit, currency), 96000 * scale)
+                self.assertEqual(
+                    checkout_rounded_credit(credit, currency), 84000 * scale
+                )
+                self.assertEqual(
+                    checkout_payable_price(price, credit, currency), 96000 * scale
+                )
 
     def test_round_after_capping_to_price(self):
         self.assertEqual(checkout_rounded_credit(200000, "T", due=180500), 180000)
@@ -26,5 +30,9 @@ class CreditPricingTests(TestCase):
         self.assertEqual(checkout_rounded_credit(100000, "T", due=-100), 0)
 
     def test_other_currencies_keep_exact_credit(self):
-        self.assertEqual(checkout_rounded_credit("4.75", "USD", due="3.50"), Decimal("3.50"))
-        self.assertEqual(checkout_payable_price("10.00", "4.75", "USD"), Decimal("5.25"))
+        self.assertEqual(
+            checkout_rounded_credit("4.75", "USD", due="3.50"), Decimal("3.50")
+        )
+        self.assertEqual(
+            checkout_payable_price("10.00", "4.75", "USD"), Decimal("5.25")
+        )

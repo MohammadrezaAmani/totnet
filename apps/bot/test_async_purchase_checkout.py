@@ -22,17 +22,29 @@ class AsyncPurchaseCheckoutTests(TestCase):
     def setUp(self):
         cache.clear()
         self.brand = Brand.objects.create(
-            name="Checkout Test", slug="async-purchase-checkout",
-            bot_token="test-token", currency="T", contact_email="test@example.invalid",
+            name="Checkout Test",
+            slug="async-purchase-checkout",
+            bot_token="test-token",
+            currency="T",
+            contact_email="test@example.invalid",
         )
         self.user = User.objects.create_user(
-            username="async-buyer", telegram_id=785410, brand=self.brand,
+            username="async-buyer",
+            telegram_id=785410,
+            brand=self.brand,
         )
         self.plan = SubscriptionPlan.objects.create(
-            brand=self.brand, name="Normal 30GB", plan_type="hybrid",
-            service_category="normal", price=Decimal("200000"),
-            currency="T", duration_value=1, duration_unit="months",
-            traffic_limit_gb=Decimal("30"), is_active=True, is_visible=True,
+            brand=self.brand,
+            name="Normal 30GB",
+            plan_type="hybrid",
+            service_category="normal",
+            price=Decimal("200000"),
+            currency="T",
+            duration_value=1,
+            duration_unit="months",
+            traffic_limit_gb=Decimal("30"),
+            is_active=True,
+            is_visible=True,
         )
         self.bot = MagicMock()
         self.handler = PurchaseHandler(self.bot, self.brand)
@@ -60,7 +72,9 @@ class AsyncPurchaseCheckoutTests(TestCase):
     def test_checkout_uses_updated_coupon_amount_after_async_reload(self):
         def apply_discount(*, brand_id, user_id, order_id):
             Order.objects.filter(
-                order_id=order_id, brand_id=brand_id, user_id=user_id,
+                order_id=order_id,
+                brand_id=brand_id,
+                user_id=user_id,
             ).update(final_price=Decimal("157000"), discount_amount=Decimal("43000"))
 
         with patch(

@@ -1,4 +1,5 @@
 from utils.jalali import jalali_date
+
 """
 Enhanced Subscription Handler with Hiddify Integration
 Full client-side features for VPN users
@@ -28,7 +29,6 @@ from apps.vpn_providers.services.hiddify import (
     HiddifyProvider,
     PlatformType,
 )
-
 from utils.display_numbers import format_amount
 
 from .base import BaseHandler
@@ -133,7 +133,9 @@ class SubscriptionHiddifyHandler(BaseHandler):
 
         subscriptions = []
         async for sub in (
-            Subscription.objects.filter(self._accessible_subscription_filter(user), brand=self.brand)
+            Subscription.objects.filter(
+                self._accessible_subscription_filter(user), brand=self.brand
+            )
             .select_related("plan", "vpn_provider")
             .order_by("-created_at")
         ):
@@ -201,7 +203,9 @@ class SubscriptionHiddifyHandler(BaseHandler):
         try:
             sub = (
                 await Subscription.objects.filter(
-                    self._accessible_subscription_filter(user), id=sub_id, brand=self.brand
+                    self._accessible_subscription_filter(user),
+                    id=sub_id,
+                    brand=self.brand,
                 )
                 .select_related("plan", "vpn_provider")
                 .afirst()
@@ -263,7 +267,9 @@ class SubscriptionHiddifyHandler(BaseHandler):
         try:
             sub = (
                 await Subscription.objects.filter(
-                    self._accessible_subscription_filter(user), id=sub_id, brand=self.brand
+                    self._accessible_subscription_filter(user),
+                    id=sub_id,
+                    brand=self.brand,
                 )
                 .select_related("vpn_provider")
                 .afirst()
@@ -341,23 +347,20 @@ UUID کاربر در پنل یافت نشد.
 
             try:
                 configs = await provider.get_user_configs(secret_uuid=secret_uuid)
-                config = [c for c in configs if (c.name or "").lower() == "subscription link"]
+                config = [
+                    c for c in configs if (c.name or "").lower() == "subscription link"
+                ]
                 link = config[0].link if config else None
                 if not configs:
                     text = "❌ هیچ کانفیگی یافت نشد."
                     keyboard = self.get_back_keyboard(f"subscription_details_{sub_id}")
                 else:
-                    text = "📱 کانفیگ‌های VPN\n" \
-                    "" \
-                    "" \
-                    f"""    🔗 لینک کانفیگ:
+                    text = "📱 کانفیگ‌های VPN\n" "" "" f"""    🔗 لینک کانفیگ:
     <code>{link}</code>
 )
     ⚠️ روی لینک برای کپی کلیک کنید.
     """ if link else ""
-                    "" \
-                    "\nیکی از گزینه‌ها را انتخاب کنید:"""
-                    
+                    "\nیکی از گزینه‌ها را انتخاب کنید:"
 
                     keyboard_buttons = []
 
@@ -451,8 +454,7 @@ UUID کاربر در پنل یافت نشد.
     <code>{config.link}</code>
 )"""
                 if config.link
-                else ""
-                """
+                else "" """
     ⚠️ روی لینک برای کپی کلیک کنید.
     """
             ).strip()
@@ -759,7 +761,9 @@ UUID کاربر در پنل یافت نشد.
         try:
             sub = (
                 await Subscription.objects.filter(
-                    self._accessible_subscription_filter(user), id=sub_id, brand=self.brand
+                    self._accessible_subscription_filter(user),
+                    id=sub_id,
+                    brand=self.brand,
                 )
                 .select_related("plan")
                 .afirst()

@@ -13,12 +13,12 @@ from django.db.models import Q
 from django.utils import timezone
 
 from apps.accounts.models import User, UserProfile
-from apps.bot.models import BotState
 from apps.bot.admission import INVITE_REQUIRED_MESSAGE, InvitationRequired
+from apps.bot.models import BotState
 from apps.brands.models import BrandConfiguration
 from apps.brands.utils import renderer
 from apps.subscriptions.models import Subscription, SubscriptionClaim
-from utils.phone import normalize_iranian_phone, is_valid_iranian_phone
+from utils.phone import is_valid_iranian_phone, normalize_iranian_phone
 
 from .base import BaseHandler
 
@@ -51,20 +51,25 @@ class StartHandler(BaseHandler):
 
         gift_feedback = None
         gift_inviter_id = None
-        if referral_code and referral_code.startswith('gift_'):
-            from apps.orders.checkout_links import claim_gift, GiftClaimError
+        if referral_code and referral_code.startswith("gift_"):
+            from apps.orders.checkout_links import GiftClaimError, claim_gift
+
             try:
                 gift_order = await sync_to_async(claim_gift)(
-                    token=referral_code[5:], brand_id=self.brand.pk,
-                    user_id=user.pk, newly_registered=created,
+                    token=referral_code[5:],
+                    brand_id=self.brand.pk,
+                    user_id=user.pk,
+                    newly_registered=created,
                 )
                 # An incomplete profile reserves the link until onboarding is done.
                 gift_inviter_id = gift_order.user_id
                 gift_feedback = None
             except GiftClaimError as exc:
-                gift_feedback = f'❌ {escape(str(exc))}'
+                gift_feedback = f"❌ {escape(str(exc))}"
         elif referral_code:
-            referral_result = await self.process_referral_safely(user, referral_code, created)
+            referral_result = await self.process_referral_safely(
+                user, referral_code, created
+            )
             if referral_result == "registered":
                 # The joining user gets the ordinary onboarding. The inviter
                 # receives an idempotent private notification from the ledger.
@@ -74,44 +79,62 @@ class StartHandler(BaseHandler):
                 # to interrupt their ordinary /start with referral messages.
                 pass
             elif referral_result == "invalid_link":
-                await message.answer("❌ کد دعوت معتبر یا فعال نیست؛ ارتباط معرفی ثبت نشد.")
+                await message.answer(
+                    "❌ کد دعوت معتبر یا فعال نیست؛ ارتباط معرفی ثبت نشد."
+                )
             elif referral_result == "unowned_link":
                 # Brand-owned, reward-free links are valid entry links. Never
                 # spam either the visitor or any admin with referral notices.
                 pass
             elif referral_result == "failed":
-                await message.answer("⚠️ ثبت معرفی با خطا مواجه شد. پیش از خرید با پشتیبانی تماس بگیرید.")
+                await message.answer(
+                    "⚠️ ثبت معرفی با خطا مواجه شد. پیش از خرید با پشتیبانی تماس بگیرید."
+                )
 
         if created:
             from apps.bot.operational import queue_joined_event
+
             try:
                 await sync_to_async(queue_joined_event, thread_sensitive=True)(
-                    brand_id=self.brand.pk, user_id=user.pk,
+                    brand_id=self.brand.pk,
+                    user_id=user.pk,
                     referral_origin_user_id=gift_inviter_id,
                 )
             except Exception:
                 logger.exception("Failed to queue join event for user %s", user.pk)
 
         from apps.accounts.models import UserProfile
+
         profile = await UserProfile.objects.filter(user=user).afirst()
         state = await self.get_user_state(user)
         from apps.orders.models import GiftVoucher
+
         pending_gift = await GiftVoucher.objects.filter(
-            claimed_by=user, order__brand=self.brand,
+            claimed_by=user,
+            order__brand=self.brand,
             order__recipient__isnull=True,
         ).aexists()
         missing_initial_profile = not (
-            user.full_name and user.phone_number and profile and
-            (profile.devices or profile.device_type)
+            user.full_name
+            and user.phone_number
+            and profile
+            and (profile.devices or profile.device_type)
         )
         onboarding_incomplete = (
             created
             or state.current_state == BotState.StateType.PROFILE_SETUP
-            or (missing_initial_profile and (pending_gift or
-                (profile and profile.channel_join_required)))
+            or (
+                missing_initial_profile
+                and (pending_gift or (profile and profile.channel_join_required))
+            )
         )
         if onboarding_incomplete:
-            if user.full_name and user.phone_number and profile and not profile.device_type:
+            if (
+                user.full_name
+                and user.phone_number
+                and profile
+                and not profile.device_type
+            ):
                 await self.show_device_setup(chat_id, user)
             else:
                 await self.show_profile_setup(chat_id, user)
@@ -120,7 +143,9 @@ class StartHandler(BaseHandler):
         if gift_feedback:
             await message.answer(gift_feedback)
 
-    async def process_referral_safely(self, user: User, referral_code: str, created=False) -> str:
+    async def process_referral_safely(
+        self, user: User, referral_code: str, created=False
+    ) -> str:
         """Register the first eligible inviter, returning an observable outcome."""
         try:
             return await self._process_referral_sync(
@@ -129,12 +154,15 @@ class StartHandler(BaseHandler):
         except Exception:
             logger.exception(
                 "Referral attribution failed for brand=%s user_pk=%s",
-                self.brand.pk, user.pk,
+                self.brand.pk,
+                user.pk,
             )
             return "failed"
 
     @sync_to_async
-    def _process_referral_sync(self, user_id: int, referral_code: str, brand_id: int, created=False) -> str:
+    def _process_referral_sync(
+        self, user_id: int, referral_code: str, brand_id: int, created=False
+    ) -> str:
         """Persist a first-touch signup and the inviter link in one transaction.
 
         Only a newly created account or a previously recorded *registration*
@@ -142,9 +170,12 @@ class StartHandler(BaseHandler):
         rewrite their referral ownership. The recorded first touch is immutable.
         """
         from django.db import transaction
+
         from apps.referrals.models import ReferralClick
         from apps.referrals.services import (
-            attribute_referral, resolve_referral_link, track_referral_click,
+            attribute_referral,
+            resolve_referral_link,
+            track_referral_click,
         )
 
         with transaction.atomic():
@@ -153,8 +184,10 @@ class StartHandler(BaseHandler):
                 return "invalid_link"
             if not link.user_id:
                 track_referral_click(
-                    code=referral_code, brand_id=brand_id,
-                    visitor_id=user_id, is_registration=created,
+                    code=referral_code,
+                    brand_id=brand_id,
+                    visitor_id=user_id,
+                    is_registration=created,
                 )
                 return "unowned_link"
             if link.user_id == user_id:
@@ -163,26 +196,43 @@ class StartHandler(BaseHandler):
             # Keep visit statistics, including existing-user clicks, but never
             # use those visits to create a new referral for an existing account.
             track_referral_click(
-                code=referral_code, brand_id=brand_id,
-                visitor_id=user_id, is_registration=created,
+                code=referral_code,
+                brand_id=brand_id,
+                visitor_id=user_id,
+                is_registration=created,
             )
-            first_click = ReferralClick.objects.filter(
-                visitor_id=user_id, brand_id=brand_id,
-            ).order_by("created_at", "pk").first()
-            if not first_click or first_click.link_id != link.pk or not first_click.is_registration:
+            first_click = (
+                ReferralClick.objects.filter(
+                    visitor_id=user_id,
+                    brand_id=brand_id,
+                )
+                .order_by("created_at", "pk")
+                .first()
+            )
+            if (
+                not first_click
+                or first_click.link_id != link.pk
+                or not first_click.is_registration
+            ):
                 return "existing_account"
 
             if attribute_referral(user_id=user_id, brand_id=brand_id, code=link.code):
                 return "registered"
             # Idempotent retries should never overwrite an existing attribution.
-            if User.objects.filter(pk=user_id, brand_id=brand_id, referred_by_id=link.user_id).exists():
+            if User.objects.filter(
+                pk=user_id, brand_id=brand_id, referred_by_id=link.user_id
+            ).exists():
                 return "already_registered"
             return "failed"
 
     async def show_channel_gate_if_required(self, chat_id: int, user: User) -> bool:
         """Gate only opted-in new users; verify real Telegram membership."""
         profile = await UserProfile.objects.filter(user=user).afirst()
-        if not profile or not profile.channel_join_required or profile.channel_join_verified:
+        if (
+            not profile
+            or not profile.channel_join_required
+            or profile.channel_join_verified
+        ):
             return False
         # Telegram membership is required only AFTER initial name, phone and
         # device collection; otherwise the common dispatcher gate would block
@@ -190,20 +240,38 @@ class StartHandler(BaseHandler):
         if not (user.full_name and user.phone_number and profile.device_type):
             return False
         config = await BrandConfiguration.objects.filter(brand=self.brand).afirst()
-        custom = config.custom_fields if config and isinstance(config.custom_fields, dict) else {}
+        custom = (
+            config.custom_fields
+            if config and isinstance(config.custom_fields, dict)
+            else {}
+        )
         channel_id = custom.get("required_channel_id")
         invite_link = custom.get("required_channel_invite_link")
-        if not channel_id or not invite_link or not str(invite_link).startswith("https://t.me/"):
+        if (
+            not channel_id
+            or not invite_link
+            or not str(invite_link).startswith("https://t.me/")
+        ):
             logger.error("Brand %s channel gate misconfigured", self.brand.pk)
-            await self.send_message_with_keyboard(chat_id, "ثبت‌نام موقتاً در دسترس نیست. با پشتیبانی تماس بگیرید.", self.get_back_keyboard("main_menu"))
+            await self.send_message_with_keyboard(
+                chat_id,
+                "ثبت‌نام موقتاً در دسترس نیست. با پشتیبانی تماس بگیرید.",
+                self.get_back_keyboard("main_menu"),
+            )
             return True
         try:
-            member = await self.bot.get_chat_member(chat_id=channel_id, user_id=user.telegram_id)
+            member = await self.bot.get_chat_member(
+                chat_id=channel_id, user_id=user.telegram_id
+            )
             is_member = member.status in {"creator", "administrator", "member"} or (
                 member.status == "restricted" and getattr(member, "is_member", False)
             )
         except Exception as exc:
-            logger.warning("Could not verify channel membership for brand %s (%s)", self.brand.pk, type(exc).__name__)
+            logger.warning(
+                "Could not verify channel membership for brand %s (%s)",
+                self.brand.pk,
+                type(exc).__name__,
+            )
             is_member = False
         if is_member:
             profile.channel_join_verified = True
@@ -212,25 +280,41 @@ class StartHandler(BaseHandler):
         await self.send_message_with_keyboard(
             chat_id,
             "🔒 برای تکمیل ثبت‌نام، ابتدا عضو کانال خصوصی ما شوید. سپس «بررسی عضویت» را بزنید.",
-            self.create_keyboard([
-                [{"text": "📣 درخواست عضویت در کانال", "url": invite_link}],
-                [{"text": "✅ بررسی عضویت", "callback_data": "verify_channel_join"}],
-            ]),
+            self.create_keyboard(
+                [
+                    [{"text": "📣 درخواست عضویت در کانال", "url": invite_link}],
+                    [
+                        {
+                            "text": "✅ بررسی عضویت",
+                            "callback_data": "verify_channel_join",
+                        }
+                    ],
+                ]
+            ),
         )
         return True
 
     async def verify_channel_join(self, callback):
         user, _ = await self.get_or_create_user(callback.from_user)
         profile = await UserProfile.objects.filter(user=user).afirst()
-        if not user.full_name or not user.phone_number or not profile or not profile.device_type:
-            await callback.answer("ابتدا مشخصات اولیه و دستگاه را کامل کنید.", show_alert=True)
+        if (
+            not user.full_name
+            or not user.phone_number
+            or not profile
+            or not profile.device_type
+        ):
+            await callback.answer(
+                "ابتدا مشخصات اولیه و دستگاه را کامل کنید.", show_alert=True
+            )
             await self.show_profile_setup(callback.message.chat.id, user)
             return
         if await self.show_channel_gate_if_required(callback.message.chat.id, user):
             await callback.answer("عضویت هنوز تأیید نشده است.", show_alert=True)
             return
         await callback.answer("✅ عضویت تأیید شد.")
-        if not await self._deliver_reserved_gifts_or_prompt(callback.message.chat.id, user):
+        if not await self._deliver_reserved_gifts_or_prompt(
+            callback.message.chat.id, user
+        ):
             await self.show_main_menu(callback.message.chat.id, user)
 
     async def show_profile_setup(self, chat_id: int, user: User):
@@ -238,18 +322,21 @@ class StartHandler(BaseHandler):
         await self.update_user_state(user, BotState.StateType.PROFILE_SETUP)
 
         from apps.referrals.selectors import pill_progress
+
         pills = await pill_progress(user_id=user.pk, brand_id=self.brand.pk)
         progress = int(pills["outstanding"]) % 3
         visual = "💊" * progress + "▫️" * (3 - progress)
         from apps.orders.models import GiftVoucher
+
         pending_gift = await GiftVoucher.objects.filter(
-            claimed_by=user, order__brand=self.brand,
+            claimed_by=user,
+            order__brand=self.brand,
             order__recipient__isnull=True,
         ).aexists()
-        welcome_text = (
-            f"🎉 خوش آمدید به {self.brand.name}!\n\n"
-            + ("ابتدا پروفایل خود را تکمیل کنید تا اشتراکتان ارسال شود"
-               if pending_gift else f"مسیر رایگان شدن دائمی خدمات\n{visual}")
+        welcome_text = f"🎉 خوش آمدید به {self.brand.name}!\n\n" + (
+            "ابتدا پروفایل خود را تکمیل کنید تا اشتراکتان ارسال شود"
+            if pending_gift
+            else f"مسیر رایگان شدن دائمی خدمات\n{visual}"
         )
 
         keyboard = self.create_keyboard(
@@ -320,12 +407,16 @@ class StartHandler(BaseHandler):
             return
 
         from apps.subscriptions.claims import claim_designated_gift
+
         gift = await sync_to_async(claim_designated_gift)(
-            user_id=user.pk, brand_id=self.brand.pk, username=username,
+            user_id=user.pk,
+            brand_id=self.brand.pk,
+            username=username,
             telegram_username=message.from_user.username,
         )
-        existing = gift or await (
-            Subscription.objects.filter(brand=self.brand, owner=user)
+        existing = (
+            gift
+            or await Subscription.objects.filter(brand=self.brand, owner=user)
             .filter(
                 Q(connectix_username__iexact=username)
                 | Q(vpn_user_email__iexact=username)
@@ -335,9 +426,10 @@ class StartHandler(BaseHandler):
         )
         if existing:
             result_text = (
-                ("✅ اشتراک به حساب شما متصل شد.\n" if gift else "✅ این اشتراک از قبل به حساب شما متصل است.\n")
-                + f"🏷 طرح: {escape(existing.plan.name)}"
-            )
+                "✅ اشتراک به حساب شما متصل شد.\n"
+                if gift
+                else "✅ این اشتراک از قبل به حساب شما متصل است.\n"
+            ) + f"🏷 طرح: {escape(existing.plan.name)}"
         else:
             claim = await SubscriptionClaim.objects.filter(
                 user=user, brand=self.brand, username__iexact=username
@@ -383,7 +475,10 @@ class StartHandler(BaseHandler):
             user.full_name and user.phone_number and profile and profile.device_type
         )
         continue_button = (
-            {"text": "➡️ بررسی عضویت و ورود", "callback_data": "onboarding_finish_claims"}
+            {
+                "text": "➡️ بررسی عضویت و ورود",
+                "callback_data": "onboarding_finish_claims",
+            }
             if profile_complete
             else {
                 "text": "➡️ تکمیل پروفایل",
@@ -421,11 +516,11 @@ class StartHandler(BaseHandler):
         except BrandConfiguration.DoesNotExist:
             config = None
 
+        from django.utils import timezone
+
         from apps.orders.models import Wallet
         from apps.referrals.selectors import reward_summary
         from apps.subscriptions.models import Subscription
-
-        from django.utils import timezone
 
         now = timezone.now()
         subscription_count = await (
@@ -457,7 +552,9 @@ class StartHandler(BaseHandler):
         }
 
         state = await self.get_user_state(user)
-        template = config.welcome_message if config and not state.welcome_shown_at else None
+        template = (
+            config.welcome_message if config and not state.welcome_shown_at else None
+        )
 
         if not template:
             template = """
@@ -475,7 +572,11 @@ class StartHandler(BaseHandler):
             """
 
         welcome_text = renderer.render(template, context)
-        intro = await self.section_intro_once(user, "main_menu", "از منوی اصلی می‌توانید اشتراک، کیف پول و خدمات پشتیبانی را مدیریت کنید.")
+        intro = await self.section_intro_once(
+            user,
+            "main_menu",
+            "از منوی اصلی می‌توانید اشتراک، کیف پول و خدمات پشتیبانی را مدیریت کنید.",
+        )
         welcome_text = intro + welcome_text
         keyboard = await self.get_main_menu_keyboard(user)
 
@@ -504,8 +605,12 @@ class StartHandler(BaseHandler):
         state = await self.get_user_state(user)
         step = (state.state_data or {}).get("step")
         required_step = (
-            "device" if (callback.data.startswith("setup_device_")
-                         or callback.data == "finish_devices") else "phone"
+            "device"
+            if (
+                callback.data.startswith("setup_device_")
+                or callback.data == "finish_devices"
+            )
+            else "phone"
         )
         if (
             callback.data in {"request_phone", "skip_phone"}
@@ -536,8 +641,12 @@ class StartHandler(BaseHandler):
             profile = await UserProfile.objects.filter(user=user).afirst()
             if user.full_name and user.phone_number:
                 if profile and profile.device_type:
-                    if not await self.show_channel_gate_if_required(callback.message.chat.id, user):
-                        if not await self._deliver_reserved_gifts_or_prompt(callback.message.chat.id, user):
+                    if not await self.show_channel_gate_if_required(
+                        callback.message.chat.id, user
+                    ):
+                        if not await self._deliver_reserved_gifts_or_prompt(
+                            callback.message.chat.id, user
+                        ):
                             await self.show_main_menu(callback.message.chat.id, user)
                 else:
                     await self.show_device_setup(callback.message.chat.id, user)
@@ -617,16 +726,21 @@ class StartHandler(BaseHandler):
         await self.clear_previous_keyboard(message.chat.id, user)
         # A device is mandatory during initial onboarding. Optional profile
         # details (birth date, province, gender) stay on the reward screen.
-        await self.update_user_state(user, BotState.StateType.PROFILE_SETUP, {"step": "device"})
+        await self.update_user_state(
+            user, BotState.StateType.PROFILE_SETUP, {"step": "device"}
+        )
         # Remove the temporary reply keyboard without leaving an obsolete
         # "phone registered" message in chat history.
         confirmation = await self.bot.send_message(
-            message.chat.id, "✅ شماره تلفن ثبت شد.",
+            message.chat.id,
+            "✅ شماره تلفن ثبت شد.",
             reply_markup=types.ReplyKeyboardRemove(),
         )
         await self.show_device_setup(message.chat.id, user)
         try:
-            await self.bot.delete_message(chat_id=message.chat.id, message_id=confirmation.message_id)
+            await self.bot.delete_message(
+                chat_id=message.chat.id, message_id=confirmation.message_id
+            )
         except Exception:
             logger.debug("Could not delete temporary onboarding confirmation")
 
@@ -709,16 +823,21 @@ class StartHandler(BaseHandler):
         await self.clear_previous_keyboard(message.chat.id, user)
         # A device is mandatory during initial onboarding. Optional profile
         # details (birth date, province, gender) stay on the reward screen.
-        await self.update_user_state(user, BotState.StateType.PROFILE_SETUP, {"step": "device"})
+        await self.update_user_state(
+            user, BotState.StateType.PROFILE_SETUP, {"step": "device"}
+        )
         # Remove the temporary reply keyboard without leaving an obsolete
         # "phone registered" message in chat history.
         confirmation = await self.bot.send_message(
-            message.chat.id, "✅ شماره تلفن ثبت شد.",
+            message.chat.id,
+            "✅ شماره تلفن ثبت شد.",
             reply_markup=types.ReplyKeyboardRemove(),
         )
         await self.show_device_setup(message.chat.id, user)
         try:
-            await self.bot.delete_message(chat_id=message.chat.id, message_id=confirmation.message_id)
+            await self.bot.delete_message(
+                chat_id=message.chat.id, message_id=confirmation.message_id
+            )
         except Exception:
             logger.debug("Could not delete temporary onboarding confirmation")
 
@@ -736,15 +855,24 @@ class StartHandler(BaseHandler):
             (UserProfile.DeviceType.LINUX, "لینوکس"),
         ]
         profile, _ = await UserProfile.objects.aget_or_create(user=user)
-        selected = profile.devices or ([profile.device_type] if profile.device_type else [])
+        selected = profile.devices or (
+            [profile.device_type] if profile.device_type else []
+        )
         rows = [
-            [{"text": ("✅ " if value in selected else "") + label,
-              "callback_data": f"setup_device_{value}"}]
+            [
+                {
+                    "text": ("✅ " if value in selected else "") + label,
+                    "callback_data": f"setup_device_{value}",
+                }
+            ]
             for value, label in choices
         ]
-        rows.append([{"text": "✅ ثبت دستگاه‌ها و ادامه", "callback_data": "finish_devices"}])
+        rows.append(
+            [{"text": "✅ ثبت دستگاه‌ها و ادامه", "callback_data": "finish_devices"}]
+        )
         await self.send_profile_prompt(
-            chat_id, user,
+            chat_id,
+            user,
             "📱 <b>دستگاه‌ها</b>\n\nیک یا چند دستگاه را انتخاب کنید و سپس «ثبت دستگاه‌ها و ادامه» را بزنید.",
             self.create_keyboard(rows),
         )
@@ -759,7 +887,9 @@ class StartHandler(BaseHandler):
             )
             return
         profile, _ = await UserProfile.objects.aget_or_create(user=user)
-        selected = list(profile.devices or ([profile.device_type] if profile.device_type else []))
+        selected = list(
+            profile.devices or ([profile.device_type] if profile.device_type else [])
+        )
         if device_type in selected:
             selected.remove(device_type)
         else:
@@ -777,14 +907,29 @@ class StartHandler(BaseHandler):
                 (UserProfile.DeviceType.MACOS, "مکینتاش"),
                 (UserProfile.DeviceType.LINUX, "لینوکس"),
             ]
-            rows = [[{"text": ("✅ " if value in selected else "") + label,
-                     "callback_data": f"setup_device_{value}"}]
-                    for value, label in choices]
-            rows.append([{"text": "✅ ثبت دستگاه‌ها و ادامه", "callback_data": "finish_devices"}])
+            rows = [
+                [
+                    {
+                        "text": ("✅ " if value in selected else "") + label,
+                        "callback_data": f"setup_device_{value}",
+                    }
+                ]
+                for value, label in choices
+            ]
+            rows.append(
+                [
+                    {
+                        "text": "✅ ثبت دستگاه‌ها و ادامه",
+                        "callback_data": "finish_devices",
+                    }
+                ]
+            )
             from aiogram.exceptions import TelegramBadRequest
+
             try:
                 await self.bot.edit_message_reply_markup(
-                    chat_id=chat_id, message_id=state.last_message_id,
+                    chat_id=chat_id,
+                    message_id=state.last_message_id,
                     reply_markup=self.create_keyboard(rows),
                 )
             except TelegramBadRequest as exc:
@@ -801,13 +946,19 @@ class StartHandler(BaseHandler):
         await self.clear_previous_keyboard(chat_id, user)
         await self.update_user_state(user, BotState.StateType.MAIN_MENU)
         confirmation = await self.bot.send_message(
-            chat_id, "✅ پروفایل شما با موفقیت تکمیل شد.",
+            chat_id,
+            "✅ پروفایل شما با موفقیت تکمیل شد.",
             reply_markup=types.ReplyKeyboardRemove(),
         )
         from apps.orders.tasks import delete_transient_payment_message
+
         delete_transient_payment_message.apply_async(
-            kwargs={"brand_id": self.brand.pk, "chat_id": chat_id,
-                    "message_id": confirmation.message_id}, countdown=8
+            kwargs={
+                "brand_id": self.brand.pk,
+                "chat_id": chat_id,
+                "message_id": confirmation.message_id,
+            },
+            countdown=8,
         )
         if await self.show_channel_gate_if_required(chat_id, user):
             return
@@ -817,9 +968,11 @@ class StartHandler(BaseHandler):
     async def _deliver_reserved_gifts_or_prompt(self, chat_id: int, user: User) -> bool:
         """Finish a pending gift after profile and optional channel verification."""
         from apps.orders.checkout_links import complete_claimed_gifts
+
         try:
             gifted = await sync_to_async(complete_claimed_gifts)(
-                user_id=user.pk, brand_id=self.brand.pk,
+                user_id=user.pk,
+                brand_id=self.brand.pk,
             )
         except Exception:
             logger.exception("Could not finalize claimed gift for user %s", user.pk)
@@ -827,14 +980,22 @@ class StartHandler(BaseHandler):
         if not gifted:
             return False
         await self.send_profile_prompt(
-            chat_id, user,
+            chat_id,
+            user,
             "🎁 اشتراک خود را نام‌گذاری کنید. مثلاً: آیفون خودم\n\n"
             "زین پس می‌توانید خودتان اشتراکتان را تمدید کرده\n"
             "و با معرفی فقط چند نفر، بدون هزینه، خدمات دائمی ما را دریافت کنید.",
-            self.create_keyboard([
-                [{"text": "✏️ نام‌گذاری اشتراک", "callback_data": f"rename_subscription_{gifted[0]}"}],
-                [{"text": "🏠 منوی اصلی", "callback_data": "main_menu"}],
-            ]),
+            self.create_keyboard(
+                [
+                    [
+                        {
+                            "text": "✏️ نام‌گذاری اشتراک",
+                            "callback_data": f"rename_subscription_{gifted[0]}",
+                        }
+                    ],
+                    [{"text": "🏠 منوی اصلی", "callback_data": "main_menu"}],
+                ]
+            ),
         )
         return True
 

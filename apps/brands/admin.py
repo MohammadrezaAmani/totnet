@@ -3,9 +3,10 @@ Admin configuration for brands app
 """
 
 from django.contrib import admin, messages
-from apps.accounts.admin_delete import ForceDeleteAdminMixin
 
+from apps.accounts.admin_delete import ForceDeleteAdminMixin
 from apps.orders.models import PaymentCard
+
 from .models import (
     Brand,
     BrandAnalytics,
@@ -26,7 +27,16 @@ class BrandPaymentMethodInline(admin.TabularInline):
 
 class BrandPaymentCardInline(admin.TabularInline):
     model = PaymentCard
-    fields = ("bank_name", "card_number", "cardholder_name", "is_active", "unique_amount_enabled", "unique_amount_max_extra", "display_order", "card_color")
+    fields = (
+        "bank_name",
+        "card_number",
+        "cardholder_name",
+        "is_active",
+        "unique_amount_enabled",
+        "unique_amount_max_extra",
+        "display_order",
+        "card_color",
+    )
     extra = 0
 
 
@@ -38,14 +48,19 @@ class BrandAdmin(ForceDeleteAdminMixin, admin.ModelAdmin):
         "slug",
         "domain",
         "bot_username",
-        "show_free_plans", "gift_expiry_hours",
+        "show_free_plans",
+        "gift_expiry_hours",
         "status",
         "is_verified",
         "commission_rate",
         "created_at",
     )
     list_filter = (
-        "status", "is_verified", "invite_only_registration", "show_free_plans", "created_at"
+        "status",
+        "is_verified",
+        "invite_only_registration",
+        "show_free_plans",
+        "created_at",
     )
     search_fields = ("name", "slug", "domain", "contact_email", "support_email")
     readonly_fields = ("created_at", "updated_at")

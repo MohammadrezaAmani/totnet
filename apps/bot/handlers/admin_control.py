@@ -23,15 +23,15 @@ from apps.orders.services import (
     credit_wallet,
 )
 from apps.referrals.models import (
+    ChallengeBroadcast,
     ChallengeProgram,
     ChallengeTier,
-    ChallengeBroadcast,
-    ReferralProgram,
-    ServiceRewardRate,
     NotificationRule,
     NotificationTrigger,
-    ReferralLink,
     ReferralClick,
+    ReferralLink,
+    ReferralProgram,
+    ServiceRewardRate,
     UserChallenge,
 )
 from apps.referrals.scheduling import audience_users
@@ -123,11 +123,25 @@ class AdminControlMixin:
         parts = data[3:].split(":")
         section = parts[0]
         if section == "operations":
-            config, _ = await BrandConfiguration.objects.aget_or_create(brand=self.brand)
+            config, _ = await BrandConfiguration.objects.aget_or_create(
+                brand=self.brand
+            )
             if len(parts) == 2 and parts[1] == "edit":
-                await self.control_prompt(callback, user, "operations_channel", "شناسه کانال یا @username را ارسال کنید. برای قطع اتصال: -", back="ac:operations")
+                await self.control_prompt(
+                    callback,
+                    user,
+                    "operations_channel",
+                    "شناسه کانال یا @username را ارسال کنید. برای قطع اتصال: -",
+                    back="ac:operations",
+                )
             else:
-                await self.control_screen(callback, "📢 کانال گزارشات\n" + escape(config.operations_channel_id or "متصل نیست"), [[{"text": "ویرایش کانال", "callback_data": "ac:operations:edit"}]], "admin_bot_settings")
+                await self.control_screen(
+                    callback,
+                    "📢 کانال گزارشات\n"
+                    + escape(config.operations_channel_id or "متصل نیست"),
+                    [[{"text": "ویرایش کانال", "callback_data": "ac:operations:edit"}]],
+                    "admin_bot_settings",
+                )
             return True
         try:
             if section == "tickets":
@@ -240,11 +254,15 @@ class AdminControlMixin:
             elif section == "chtoggle":
                 program = await ChallengeProgram.objects.aget(brand=self.brand)
                 if parts[1] not in {
-                    "is_active", "require_referral_join_during_challenge",
+                    "is_active",
+                    "require_referral_join_during_challenge",
                 }:
                     raise ValidationError("گزینه نامعتبر است.")
                 if parts[1] == "is_active" and not program.is_active:
-                    from apps.referrals.rate_policy import validate_challenge_configuration
+                    from apps.referrals.rate_policy import (
+                        validate_challenge_configuration,
+                    )
+
                     await sync_to_async(validate_challenge_configuration)(program)
                 setattr(program, parts[1], not getattr(program, parts[1]))
                 await sync_to_async(program.full_clean)()
@@ -254,18 +272,24 @@ class AdminControlMixin:
                 await self.control_challenge_broadcast(callback)
             elif section == "chsendconfirm":
                 from apps.referrals.broadcast import start_challenge_broadcast
+
                 broadcast, _ = await sync_to_async(start_challenge_broadcast)(
-                    brand_id=self.brand.pk, admin_id=user.pk,
+                    brand_id=self.brand.pk,
+                    admin_id=user.pk,
                 )
                 await self.control_challenge_broadcast(callback, broadcast.pk)
             elif section == "chsendcancel":
                 from apps.referrals.broadcast import cancel_challenge_broadcast
+
                 broadcast = await sync_to_async(cancel_challenge_broadcast)(
-                    brand_id=self.brand.pk, broadcast_id=int(parts[1]),
+                    brand_id=self.brand.pk,
+                    broadcast_id=int(parts[1]),
                 )
                 await self.control_challenge_broadcast(callback, broadcast.pk)
             elif section == "chreftoggle":
-                program = await ReferralProgram.objects.filter(brand=self.brand).afirst()
+                program = await ReferralProgram.objects.filter(
+                    brand=self.brand
+                ).afirst()
                 if not program:
                     raise ValidationError("ابتدا درصد پایه معرفی را تنظیم کنید.")
                 program.is_active = not program.is_active
@@ -274,7 +298,10 @@ class AdminControlMixin:
                 await self.control_challenge(callback)
             elif section == "chbaseedit":
                 await self.control_prompt(
-                    callback, user, "chbaseedit", "درصد پایه معرفی را وارد کنید:",
+                    callback,
+                    user,
+                    "chbaseedit",
+                    "درصد پایه معرفی را وارد کنید:",
                     back="ac:challenge",
                 )
             elif section == "chrate":
@@ -282,7 +309,9 @@ class AdminControlMixin:
             elif section == "chrateitem":
                 await self.control_challenge_rate(callback, int(parts[1]))
             elif section == "chratetoggle":
-                rate = await ServiceRewardRate.objects.aget(pk=int(parts[1]), brand=self.brand)
+                rate = await ServiceRewardRate.objects.aget(
+                    pk=int(parts[1]), brand=self.brand
+                )
                 rate.is_active = not rate.is_active
                 await sync_to_async(rate.full_clean)()
                 await rate.asave(update_fields=["is_active"])
@@ -290,40 +319,68 @@ class AdminControlMixin:
             elif section == "chrateedit":
                 await ServiceRewardRate.objects.aget(pk=int(parts[1]), brand=self.brand)
                 await self.control_prompt(
-                    callback, user, "chrateedit", "درصد جدید را وارد کنید:",
-                    object_id=int(parts[1]), back=f"ac:chrateitem:{parts[1]}",
+                    callback,
+                    user,
+                    "chrateedit",
+                    "درصد جدید را وارد کنید:",
+                    object_id=int(parts[1]),
+                    back=f"ac:chrateitem:{parts[1]}",
                 )
             elif section == "chrateadd":
                 if len(parts) == 1:
-                    categories = ServiceRewardRate._meta.get_field("service_category").choices
+                    categories = ServiceRewardRate._meta.get_field(
+                        "service_category"
+                    ).choices
                     await self.control_screen(
-                        callback, "سرویس موردنظر:",
-                        [[button(label, f"chrateadd:{key}")] for key, label in categories],
+                        callback,
+                        "سرویس موردنظر:",
+                        [
+                            [button(label, f"chrateadd:{key}")]
+                            for key, label in categories
+                        ],
                         "ac:chrate",
                     )
                 elif len(parts) == 2:
                     category = parts[1]
-                    categories = dict(ServiceRewardRate._meta.get_field("service_category").choices)
+                    categories = dict(
+                        ServiceRewardRate._meta.get_field("service_category").choices
+                    )
                     if category not in categories:
                         raise ValidationError("سرویس نامعتبر است.")
                     plan_types = ServiceRewardRate._meta.get_field("plan_type").choices
                     await self.control_screen(
-                        callback, "نوع پلن:",
-                        [[button(label, f"chrateadd:{category}:{key}")] for key, label in plan_types],
+                        callback,
+                        "نوع پلن:",
+                        [
+                            [button(label, f"chrateadd:{category}:{key}")]
+                            for key, label in plan_types
+                        ],
                         "ac:chrate",
                     )
                 else:
                     category, plan_type = parts[1:3]
-                    if (category not in dict(ServiceRewardRate._meta.get_field("service_category").choices)
-                            or plan_type not in dict(ServiceRewardRate._meta.get_field("plan_type").choices)):
+                    if category not in dict(
+                        ServiceRewardRate._meta.get_field("service_category").choices
+                    ) or plan_type not in dict(
+                        ServiceRewardRate._meta.get_field("plan_type").choices
+                    ):
                         raise ValidationError("نوع سرویس یا پلن نامعتبر است.")
                     if await ServiceRewardRate.objects.filter(
-                        brand=self.brand, service_category=category, plan_type=plan_type,
+                        brand=self.brand,
+                        service_category=category,
+                        plan_type=plan_type,
                     ).aexists():
-                        raise ValidationError("این نرخ وجود دارد؛ همان مورد را ویرایش کنید.")
+                        raise ValidationError(
+                            "این نرخ وجود دارد؛ همان مورد را ویرایش کنید."
+                        )
                     await self.control_prompt(
-                        callback, user, "chratecreate", "درصد را وارد کنید:",
-                        category=category, plan_type=plan_type, back="ac:chrate",
+                        callback,
+                        user,
+                        "chratecreate",
+                        "درصد را وارد کنید:",
+                        category=category,
+                        plan_type=plan_type,
+                        back="ac:chrate",
                     )
             elif section == "chtrigger":
                 if len(parts) == 1:
@@ -532,9 +589,11 @@ class AdminControlMixin:
             WalletOperationError,
         ) as exc:
             await callback.answer(
-                "؛ ".join(exc.messages)[:190]
-                if isinstance(exc, ValidationError)
-                else "داده نامعتبر است؛ عملیات ذخیره نشد.",
+                (
+                    "؛ ".join(exc.messages)[:190]
+                    if isinstance(exc, ValidationError)
+                    else "داده نامعتبر است؛ عملیات ذخیره نشد."
+                ),
                 show_alert=True,
             )
         except (
@@ -591,7 +650,12 @@ class AdminControlMixin:
             callback,
             text,
             [
-                [button(f"👥 کاربران واردشده ({metrics['visits']})", f"linkvisits:{pk}:1")],
+                [
+                    button(
+                        f"👥 کاربران واردشده ({metrics['visits']})",
+                        f"linkvisits:{pk}:1",
+                    )
+                ],
                 [button("ویرایش نام", f"linkedit:{pk}")],
                 [button("فعال / غیرفعال", f"linktoggle:{pk}")],
             ],
@@ -612,10 +676,16 @@ class AdminControlMixin:
         async for visit in qs[(page - 1) * 8 : page * 8]:
             person = visit.visitor
             label = "🆕" if visit.is_registration else "👤"
-            rows.append([button(
-                f"{label} {person.full_name or person.username or person.telegram_id} ({person.telegram_id or person.pk})"[:62],
-                f"linkvisitor:{pk}:{person.pk}:{page}",
-            )])
+            rows.append(
+                [
+                    button(
+                        f"{label} {person.full_name or person.username or person.telegram_id} ({person.telegram_id or person.pk})"[
+                            :62
+                        ],
+                        f"linkvisitor:{pk}:{person.pk}:{page}",
+                    )
+                ]
+            )
         if page > 1:
             rows.append([button("⬅️ قبلی", f"linkvisits:{pk}:{page - 1}")])
         if page * 8 < count:
@@ -695,9 +765,11 @@ class AdminControlMixin:
             brand=self.brand, defaults={"is_active": False}
         )
         referral = await ReferralProgram.objects.filter(brand=self.brand).afirst()
-        base_rate = (f"{referral.purchase_reward_percent:g}٪"
-                     if referral and referral.purchase_reward_percent is not None
-                     else "تنظیم نشده")
+        base_rate = (
+            f"{referral.purchase_reward_percent:g}٪"
+            if referral and referral.purchase_reward_percent is not None
+            else "تنظیم نشده"
+        )
         text = (
             f"🏆 {escape(p.name)}\n"
             f"فعال: {'بله' if p.is_active else 'خیر'}\n"
@@ -734,11 +806,20 @@ class AdminControlMixin:
             [button("نرخ سرویس‌ها و انواع پلن", "chrate")],
             [button("مبدأ پیشنهاد", "chtrigger")],
             [button("فعال / غیرفعال", "chtoggle:is_active")],
-            [button("شرط زمان عضویت", "chtoggle:require_referral_join_during_challenge")],
+            [
+                button(
+                    "شرط زمان عضویت", "chtoggle:require_referral_join_during_challenge"
+                )
+            ],
         ]
         rows += [
-            [button(f"🎯 {tier.target_referrals} نفر — {tier.entry_fee:g}"
-                    f" {'🟢' if tier.is_active else '🔴'}", f"tier:{tier.pk}")]
+            [
+                button(
+                    f"🎯 {tier.target_referrals} نفر — {tier.entry_fee:g}"
+                    f" {'🟢' if tier.is_active else '🔴'}",
+                    f"tier:{tier.pk}",
+                )
+            ]
             async for tier in ChallengeTier.objects.filter(program=p)
         ]
         rows += [
@@ -750,49 +831,82 @@ class AdminControlMixin:
 
     async def control_challenge_rates(self, callback):
         program = await ReferralProgram.objects.filter(brand=self.brand).afirst()
-        base = (f"{program.purchase_reward_percent:g}٪" if program and
-                program.purchase_reward_percent is not None else "تنظیم نشده")
+        base = (
+            f"{program.purchase_reward_percent:g}٪"
+            if program and program.purchase_reward_percent is not None
+            else "تنظیم نشده"
+        )
         text = f"نرخ پایه: {base}\nنرخ‌های اختصاصی سرویس و نوع پلن:"
-        rows = [[button(f"{'🟢' if rate.is_active else '🔴'} "
-                        f"{rate.get_service_category_display()} / "
-                        f"{rate.get_plan_type_display()}: {rate.percent:g}٪",
-                        f"chrateitem:{rate.pk}")]
-                async for rate in ServiceRewardRate.objects.filter(
-                    brand=self.brand
-                ).order_by("service_category", "plan_type")]
-        rows += [[button("درصد پایه معرفی", "chbaseedit")],
-                 [button("➕ نرخ اختصاصی جدید", "chrateadd")]]
+        rows = [
+            [
+                button(
+                    f"{'🟢' if rate.is_active else '🔴'} "
+                    f"{rate.get_service_category_display()} / "
+                    f"{rate.get_plan_type_display()}: {rate.percent:g}٪",
+                    f"chrateitem:{rate.pk}",
+                )
+            ]
+            async for rate in ServiceRewardRate.objects.filter(
+                brand=self.brand
+            ).order_by("service_category", "plan_type")
+        ]
+        rows += [
+            [button("درصد پایه معرفی", "chbaseedit")],
+            [button("➕ نرخ اختصاصی جدید", "chrateadd")],
+        ]
         await self.control_screen(callback, text, rows, "ac:challenge")
 
     async def control_challenge_rate(self, callback, pk):
         rate = await ServiceRewardRate.objects.aget(pk=pk, brand=self.brand)
-        text = (f"{rate.get_service_category_display()} / {rate.get_plan_type_display()}\n"
-                f"درصد: {rate.percent:g}٪\nفعال: {'بله' if rate.is_active else 'خیر'}")
-        await self.control_screen(callback, text, [
-            [button("ویرایش درصد", f"chrateedit:{pk}")],
-            [button("فعال / غیرفعال", f"chratetoggle:{pk}")],
-        ], "ac:chrate")
+        text = (
+            f"{rate.get_service_category_display()} / {rate.get_plan_type_display()}\n"
+            f"درصد: {rate.percent:g}٪\nفعال: {'بله' if rate.is_active else 'خیر'}"
+        )
+        await self.control_screen(
+            callback,
+            text,
+            [
+                [button("ویرایش درصد", f"chrateedit:{pk}")],
+                [button("فعال / غیرفعال", f"chratetoggle:{pk}")],
+            ],
+            "ac:chrate",
+        )
 
     async def control_challenge_broadcast(self, callback, broadcast_id=None):
         program = await ChallengeProgram.objects.aget(brand=self.brand)
         from apps.referrals.broadcast import eligible_challenge_users
-        eligible = await sync_to_async(lambda: eligible_challenge_users(program).count())()
-        job = (await ChallengeBroadcast.objects.filter(
-            program=program, **({"pk": broadcast_id} if broadcast_id else {})
-        ).order_by("-pk").afirst())
-        text = (f"📣 ارسال پیشنهاد {escape(program.name)}\n"
-                f"چالش فعال: {'بله' if program.is_active else 'خیر'}\n"
-                f"کاربران واجد شرایط دریافت اعلان: {eligible}\n"
-                "کاربران دارای چالش پایان‌یافته یا ردشده دوباره وارد چالش نمی‌شوند.")
+
+        eligible = await sync_to_async(
+            lambda: eligible_challenge_users(program).count()
+        )()
+        job = (
+            await ChallengeBroadcast.objects.filter(
+                program=program, **({"pk": broadcast_id} if broadcast_id else {})
+            )
+            .order_by("-pk")
+            .afirst()
+        )
+        text = (
+            f"📣 ارسال پیشنهاد {escape(program.name)}\n"
+            f"چالش فعال: {'بله' if program.is_active else 'خیر'}\n"
+            f"کاربران واجد شرایط دریافت اعلان: {eligible}\n"
+            "کاربران دارای چالش پایان‌یافته یا ردشده دوباره وارد چالش نمی‌شوند."
+        )
         if job:
-            text += (f"\n\nآخرین اجرا: #{job.pk} / {job.get_status_display()}\n"
-                     f"بررسی‌شده: {job.scanned_count}/{job.eligible_count}\n"
-                     f"قرارگرفته در صف ارسال: {job.queued_count}")
+            text += (
+                f"\n\nآخرین اجرا: #{job.pk} / {job.get_status_display()}\n"
+                f"بررسی‌شده: {job.scanned_count}/{job.eligible_count}\n"
+                f"قرارگرفته در صف ارسال: {job.queued_count}"
+            )
         rows = []
         if program.is_active:
-            rows.append([button("✅ تأیید ارسال برای همه واجدان شرایط", "chsendconfirm")])
-        if job and job.status in (ChallengeBroadcast.Status.QUEUED,
-                                  ChallengeBroadcast.Status.RUNNING):
+            rows.append(
+                [button("✅ تأیید ارسال برای همه واجدان شرایط", "chsendconfirm")]
+            )
+        if job and job.status in (
+            ChallengeBroadcast.Status.QUEUED,
+            ChallengeBroadcast.Status.RUNNING,
+        ):
             rows.append([button("⛔ توقف ادامه صف‌بندی", f"chsendcancel:{job.pk}")])
         rows.append([button("🔄 بروزرسانی", "chsend")])
         await self.control_screen(callback, text, rows, "ac:challenge")
@@ -1051,9 +1165,11 @@ class AdminControlMixin:
                 setattr(
                     rule,
                     field,
-                    int(value)
-                    if field == "delay_minutes"
-                    else ("" if field == "button_text" and value == "-" else value),
+                    (
+                        int(value)
+                        if field == "delay_minutes"
+                        else ("" if field == "button_text" and value == "-" else value)
+                    ),
                 )
                 if field == "button_text" and not rule.button_text:
                     rule.button_action = ""
@@ -1075,11 +1191,11 @@ class AdminControlMixin:
                 setattr(
                     plan,
                     field,
-                    value
-                    if field == "name"
-                    else int(value)
-                    if field == "display_order"
-                    else Decimal(value),
+                    (
+                        value
+                        if field == "name"
+                        else int(value) if field == "display_order" else Decimal(value)
+                    ),
                 )
                 if field == "price":
                     plan.sync_price = False
@@ -1089,8 +1205,11 @@ class AdminControlMixin:
                 await plan.asave()
                 back = f"ac:plan:{plan.pk}"
             elif action == "chbaseedit":
-                referral = await ReferralProgram.objects.filter(brand=self.brand).afirst()
+                referral = await ReferralProgram.objects.filter(
+                    brand=self.brand
+                ).afirst()
                 from apps.referrals.rate_policy import checked_percent
+
                 if not referral:
                     referral = ReferralProgram(brand=self.brand, is_active=False)
                 referral.purchase_reward_percent = checked_percent(value)
@@ -1099,12 +1218,18 @@ class AdminControlMixin:
                 back = "ac:challenge"
             elif action in {"chrateedit", "chratecreate"}:
                 from apps.referrals.rate_policy import checked_percent
-                rate = (await ServiceRewardRate.objects.aget(
-                    pk=d["object_id"], brand=self.brand
-                ) if action == "chrateedit" else ServiceRewardRate(
-                    brand=self.brand,
-                    service_category=d["category"], plan_type=d["plan_type"],
-                ))
+
+                rate = (
+                    await ServiceRewardRate.objects.aget(
+                        pk=d["object_id"], brand=self.brand
+                    )
+                    if action == "chrateedit"
+                    else ServiceRewardRate(
+                        brand=self.brand,
+                        service_category=d["category"],
+                        plan_type=d["plan_type"],
+                    )
+                )
                 rate.percent = checked_percent(value)
                 await sync_to_async(rate.full_clean)()
                 await rate.asave()
@@ -1113,10 +1238,16 @@ class AdminControlMixin:
                 program = await ChallengeProgram.objects.aget(brand=self.brand)
                 field = d["field"]
                 if field not in {
-                    "name", "intro_text", "offer_delay_minutes", "duration_days",
-                    "offer_valid_hours", "offer_reminder_after_hours",
-                    "active_reminder_first_after_hours", "active_reminder_final_after_hours",
-                    "success_multiplier", "failure_multiplier",
+                    "name",
+                    "intro_text",
+                    "offer_delay_minutes",
+                    "duration_days",
+                    "offer_valid_hours",
+                    "offer_reminder_after_hours",
+                    "active_reminder_first_after_hours",
+                    "active_reminder_final_after_hours",
+                    "success_multiplier",
+                    "failure_multiplier",
                 }:
                     raise ValidationError("فیلد نامعتبر است.")
                 if field in {"name", "intro_text"}:
@@ -1161,22 +1292,36 @@ class AdminControlMixin:
                 back = f"ac:user:{target.pk}"
             elif action == "operations_channel":
                 import re
+
                 from aiogram.exceptions import TelegramAPIError
-                if value != "-" and not re.fullmatch(r"(?:-100[0-9]+|@[A-Za-z0-9_]{5,32})", value):
+
+                if value != "-" and not re.fullmatch(
+                    r"(?:-100[0-9]+|@[A-Za-z0-9_]{5,32})", value
+                ):
                     raise ValidationError("شناسه کانال نامعتبر است.")
                 channel_id = ""
                 if value != "-":
                     try:
-                        chat = await self.bot.get_chat(int(value) if value.startswith("-") else value)
+                        chat = await self.bot.get_chat(
+                            int(value) if value.startswith("-") else value
+                        )
                         if chat.type != "channel":
                             raise ValidationError("فقط کانال قابل انتخاب است.")
-                        await self.bot.send_message(chat.id, "✅ کانال گزارشات متصل شد.")
+                        await self.bot.send_message(
+                            chat.id, "✅ کانال گزارشات متصل شد."
+                        )
                         channel_id = str(chat.id)
                     except TelegramAPIError as exc:
-                        raise ValidationError("ربات باید اجازه ارسال پیام در کانال داشته باشد.") from exc
-                config, _ = await BrandConfiguration.objects.aget_or_create(brand=self.brand)
+                        raise ValidationError(
+                            "ربات باید اجازه ارسال پیام در کانال داشته باشد."
+                        ) from exc
+                config, _ = await BrandConfiguration.objects.aget_or_create(
+                    brand=self.brand
+                )
                 config.operations_channel_id = channel_id
-                await config.asave(update_fields=["operations_channel_id", "updated_at"])
+                await config.asave(
+                    update_fields=["operations_channel_id", "updated_at"]
+                )
                 back = "ac:operations"
             elif action == "brandtext":
                 if d["field"] == "welcome_message":

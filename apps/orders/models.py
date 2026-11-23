@@ -4,8 +4,8 @@ Supports multiple payment methods: Card Transfer, Online Gateway, Crypto, Telegr
 """
 
 import uuid
-from django.core.validators import MinValueValidator, MaxValueValidator
 
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
 from apps.accounts.models import User
@@ -63,9 +63,14 @@ class Order(models.Model):
     recipient_email = models.EmailField(null=True, blank=True)
     recipient_telegram_username = models.CharField(max_length=100, blank=True)
     recipient_claimed_at = models.DateTimeField(null=True, blank=True)
-    gift_reward_percent = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    gift_reward_percent = models.DecimalField(
+        max_digits=5, decimal_places=2, null=True, blank=True
+    )
     gift_reward_challenge = models.ForeignKey(
-        "referrals.UserChallenge", on_delete=models.SET_NULL, null=True, blank=True,
+        "referrals.UserChallenge",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
         related_name="gift_orders",
     )
 
@@ -240,7 +245,9 @@ class AdminReceiptMessage(models.Model):
                 name="uniq_admin_receipt_message",
             ),
         ]
-        indexes = [models.Index(fields=["payment", "deleted_at"], name="receipt_pending_idx")]
+        indexes = [
+            models.Index(fields=["payment", "deleted_at"], name="receipt_pending_idx")
+        ]
 
 
 class PaymentCard(models.Model):
@@ -259,11 +266,13 @@ class PaymentCard(models.Model):
 
     is_active = models.BooleanField(default=True)
     unique_amount_enabled = models.BooleanField(
-        "افزودن شناسه مبلغ برای تطبیق پیامک", default=False,
+        "افزودن شناسه مبلغ برای تطبیق پیامک",
+        default=False,
         help_text="تنها برای کارت‌های دریافت‌کننده پیامک مجاز؛ تأیید نهایی نیازمند اعتبارسنجی مستقل تراکنش است.",
     )
     unique_amount_max_extra = models.PositiveSmallIntegerField(
-        "حداکثر اختلاف مبلغ (تومان)", default=99,
+        "حداکثر اختلاف مبلغ (تومان)",
+        default=99,
         validators=[MinValueValidator(1), MaxValueValidator(99)],
         help_text="عددی بین ۱ تا ۹۹ تومان؛ باید با واحد مبلغ سفارش سازگار باشد.",
     )
@@ -509,7 +518,11 @@ class CouponUsage(models.Model):
         "accounts.User", on_delete=models.CASCADE, related_name="coupon_usages"
     )
     order = models.ForeignKey(
-        Order, on_delete=models.CASCADE, related_name="coupon_usages", null=True, blank=True
+        Order,
+        on_delete=models.CASCADE,
+        related_name="coupon_usages",
+        null=True,
+        blank=True,
     )
 
     discount_amount = models.DecimalField(max_digits=15, decimal_places=2)
@@ -528,8 +541,13 @@ class CardTransferQuote(models.Model):
     Reservations are retained for seven days after issuance (longer than the
     payment window), so late bank messages cannot match recent new orders.
     """
-    order = models.OneToOneField(Order, on_delete=models.CASCADE, related_name="card_quote")
-    card = models.ForeignKey(PaymentCard, on_delete=models.PROTECT, related_name="transfer_quotes")
+
+    order = models.OneToOneField(
+        Order, on_delete=models.CASCADE, related_name="card_quote"
+    )
+    card = models.ForeignKey(
+        PaymentCard, on_delete=models.PROTECT, related_name="transfer_quotes"
+    )
     base_amount = models.DecimalField(max_digits=15, decimal_places=2)
     expected_amount = models.DecimalField(max_digits=15, decimal_places=2)
     unique_suffix = models.BooleanField(default=False)
@@ -540,19 +558,29 @@ class CardTransferQuote(models.Model):
 
     class Meta:
         db_table = "card_transfer_quotes"
-        constraints = [models.UniqueConstraint(
-            fields=["card", "expected_amount"], condition=models.Q(reserved=True),
-            name="uniq_card_quote_amount_forever"
-        )]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["card", "expected_amount"],
+                condition=models.Q(reserved=True),
+                name="uniq_card_quote_amount_forever",
+            )
+        ]
 
 
 class GiftVoucher(models.Model):
     """Single-use paid gift link, assigned to the first valid Telegram account."""
-    order = models.OneToOneField(Order, on_delete=models.PROTECT, related_name="gift_voucher")
+
+    order = models.OneToOneField(
+        Order, on_delete=models.PROTECT, related_name="gift_voucher"
+    )
     token = models.CharField(max_length=64, unique=True, editable=False)
     expires_at = models.DateTimeField()
     claimed_by = models.ForeignKey(
-        User, null=True, blank=True, on_delete=models.PROTECT, related_name="claimed_gift_vouchers"
+        User,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="claimed_gift_vouchers",
     )
     claimed_at = models.DateTimeField(null=True, blank=True)
     new_member_at_claim = models.BooleanField(default=False)
@@ -560,7 +588,11 @@ class GiftVoucher(models.Model):
 
     class Meta:
         db_table = "gift_vouchers"
-        indexes = [models.Index(fields=["expires_at", "claimed_at"], name="gift_voucher_expiry_idx")]
+        indexes = [
+            models.Index(
+                fields=["expires_at", "claimed_at"], name="gift_voucher_expiry_idx"
+            )
+        ]
 
     def __str__(self):
         return f"Gift voucher for {self.order.order_number}"

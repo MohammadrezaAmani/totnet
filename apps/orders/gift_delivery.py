@@ -21,13 +21,18 @@ def queue_ready_gift_details(*, order_id: int, recipient_id: int | None = None) 
     order = Order.objects.select_related("user", "plan", "brand").get(pk=order_id)
     if order.order_type != Order.OrderType.GIFT:
         return False
-    subscription = Subscription.objects.filter(order=order, status=Subscription.SubscriptionStatus.ACTIVE).first()
+    subscription = Subscription.objects.filter(
+        order=order, status=Subscription.SubscriptionStatus.ACTIVE
+    ).first()
     voucher = GiftVoucher.objects.filter(order=order).first()
     if not subscription or not voucher:
         return False
     # Connectix accounts may have username/password but no subscription URL.
     # Do not withhold a successfully provisioned account from the purchaser.
-    if not (subscription.subscription_url or (subscription.connectix_username and subscription.connectix_password)):
+    if not (
+        subscription.subscription_url
+        or (subscription.connectix_username and subscription.connectix_password)
+    ):
         return False
     from apps.referrals.tasks import _queue_once
 
@@ -42,23 +47,51 @@ def queue_ready_gift_details(*, order_id: int, recipient_id: int | None = None) 
         lines.extend(("", "🎁 <b>لینک ورود مخصوص گیرنده</b>"))
         gift_link = paid_gift_link(voucher)
         if gift_link:
-            lines.extend(("", "🔗 لینک اختصاصی ورود کاربر نهایی:", escape(gift_link),
-                          f"⏳ مهلت ورود: {jalali_date(voucher.expires_at, time=True)}",
-                          "ابتدا گیرنده باید وارد ربات شود و پروفایل خود را تکمیل کند. "
-                          "پس از آن اشتراک به نام او ثبت می‌شود."))
+            lines.extend(
+                (
+                    "",
+                    "🔗 لینک اختصاصی ورود کاربر نهایی:",
+                    escape(gift_link),
+                    f"⏳ مهلت ورود: {jalali_date(voucher.expires_at, time=True)}",
+                    "ابتدا گیرنده باید وارد ربات شود و پروفایل خود را تکمیل کند. "
+                    "پس از آن اشتراک به نام او ثبت می‌شود.",
+                )
+            )
         else:
             logger.error("Gift %s ready but bot username is not valid", order.pk)
 
     buttons = (
         [
-            [{"text": "📱 اشتراک‌های من", "callback_data": "my_subscriptions", "style": "success"}],
+            [
+                {
+                    "text": "📱 اشتراک‌های من",
+                    "callback_data": "my_subscriptions",
+                    "style": "success",
+                }
+            ],
             [{"text": "📖 آکادمی", "callback_data": "useful_category_install"}],
         ]
-        if is_buyer else [
-            [{"text": "✏️ نام‌گذاری این اشتراک", "callback_data": f"rename_subscription_{subscription.pk}"}],
-            [{"text": "📥 دریافت اکانت / QR", "callback_data": f"get_config_{subscription.pk}"}],
+        if is_buyer
+        else [
+            [
+                {
+                    "text": "✏️ نام‌گذاری این اشتراک",
+                    "callback_data": f"rename_subscription_{subscription.pk}",
+                }
+            ],
+            [
+                {
+                    "text": "📥 دریافت اکانت / QR",
+                    "callback_data": f"get_config_{subscription.pk}",
+                }
+            ],
             [{"text": "📱 اشتراک‌های من", "callback_data": "my_subscriptions"}],
-            [{"text": "📥 دانلود برنامه", "callback_data": "useful_category_downloads"}],
+            [
+                {
+                    "text": "📥 دانلود برنامه",
+                    "callback_data": "useful_category_downloads",
+                }
+            ],
             [{"text": "📖 آکادمی", "callback_data": "useful_category_install"}],
         ]
     )

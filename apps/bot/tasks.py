@@ -1,4 +1,5 @@
 """Durable delivery of operational notices to the configured brand channel."""
+
 import logging
 from datetime import timedelta
 
@@ -23,15 +24,27 @@ CLAIM_PERIOD = timedelta(minutes=5)
 def send_operational_notice(self, notice_id):
     now = timezone.now()
     with transaction.atomic():
-        notice = (OperationalNotice.objects.select_for_update()
-                  .select_related("brand").filter(pk=notice_id).first())
+        notice = (
+            OperationalNotice.objects.select_for_update()
+            .select_related("brand")
+            .filter(pk=notice_id)
+            .first()
+        )
         if notice is None or notice.sent_at:
             return False
-        if notice.delivery_claimed_at and notice.delivery_claimed_at > now - CLAIM_PERIOD:
+        if (
+            notice.delivery_claimed_at
+            and notice.delivery_claimed_at > now - CLAIM_PERIOD
+        ):
             return False
-        target = BrandConfiguration.objects.filter(brand_id=notice.brand_id).values_list(
-            "operations_channel_id", flat=True,
-        ).first()
+        target = (
+            BrandConfiguration.objects.filter(brand_id=notice.brand_id)
+            .values_list(
+                "operations_channel_id",
+                flat=True,
+            )
+            .first()
+        )
         if not target or not notice.brand.bot_token:
             return False
         notice.delivery_claimed_at = now
@@ -49,7 +62,11 @@ def send_operational_notice(self, notice_id):
     try:
         sent = async_to_sync(send)()
     except (TelegramBadRequest, TelegramForbiddenError) as exc:
-        logger.error("Operations channel unavailable for brand %s: %s", brand_id, type(exc).__name__)
+        logger.error(
+            "Operations channel unavailable for brand %s: %s",
+            brand_id,
+            type(exc).__name__,
+        )
         with transaction.atomic():
             OperationalNotice.objects.filter(pk=notice_id, sent_at__isnull=True).update(
                 delivery_claimed_at=None
@@ -62,8 +79,11 @@ def send_operational_notice(self, notice_id):
         raise self.retry(exc=exc)
 
     with transaction.atomic():
-        updated = OperationalNotice.objects.filter(pk=notice_id, sent_at__isnull=True).update(
-            sent_at=timezone.now(), telegram_message_id=sent.message_id,
+        updated = OperationalNotice.objects.filter(
+            pk=notice_id, sent_at__isnull=True
+        ).update(
+            sent_at=timezone.now(),
+            telegram_message_id=sent.message_id,
             delivery_claimed_at=None,
         )
     return bool(updated)
@@ -72,10 +92,17 @@ def send_operational_notice(self, notice_id):
 @shared_task
 def recover_operational_notices(limit=100):
     threshold = timezone.now() - CLAIM_PERIOD
-    candidates = list(OperationalNotice.objects.filter(
-        sent_at__isnull=True, brand__status="active",
-    ).filter(Q(delivery_claimed_at__isnull=True) | Q(delivery_claimed_at__lte=threshold))
-        .order_by("pk").values_list("pk", flat=True)[:limit])
+    candidates = list(
+        OperationalNotice.objects.filter(
+            sent_at__isnull=True,
+            brand__status="active",
+        )
+        .filter(
+            Q(delivery_claimed_at__isnull=True) | Q(delivery_claimed_at__lte=threshold)
+        )
+        .order_by("pk")
+        .values_list("pk", flat=True)[:limit]
+    )
     for pk in candidates:
         send_operational_notice.delay(pk)
     return len(candidates)

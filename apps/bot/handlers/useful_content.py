@@ -5,13 +5,14 @@ import os
 from html import escape
 from urllib.parse import urlparse
 
-from aiogram.types import FSInputFile
 from aiogram.exceptions import TelegramAPIError
-from apps.support.academy import send_message as send_academy_message
+from aiogram.types import FSInputFile
 from asgiref.sync import sync_to_async
 from django.conf import settings
 
+from apps.support.academy import send_message as send_academy_message
 from apps.support.models import UsefulContent
+
 from .base import BaseHandler
 
 logger = logging.getLogger(__name__)
@@ -45,14 +46,28 @@ class UsefulContentHandler(BaseHandler):
 
     async def show_menu(self, callback):
         user, _ = await self.get_or_create_user(callback.from_user)
-        intro = await self.section_intro_once(user, "academy", "آموزش‌ها و راهنماهای این بخش برای استفاده بهتر از سرویس هستند.")
+        intro = await self.section_intro_once(
+            user,
+            "academy",
+            "آموزش‌ها و راهنماهای این بخش برای استفاده بهتر از سرویس هستند.",
+        )
         rows = [
-            [{"text": label, "callback_data": f"useful_category_{key}",
-              "style": "success" if key in {
-                  UsefulContent.Category.DOWNLOADS,
-                  UsefulContent.Category.INSTALL,
-                  UsefulContent.Category.APP_USAGE,
-              } else None}]
+            [
+                {
+                    "text": label,
+                    "callback_data": f"useful_category_{key}",
+                    "style": (
+                        "success"
+                        if key
+                        in {
+                            UsefulContent.Category.DOWNLOADS,
+                            UsefulContent.Category.INSTALL,
+                            UsefulContent.Category.APP_USAGE,
+                        }
+                        else None
+                    ),
+                }
+            ]
             for key, label in self.CATEGORY_LABELS.items()
         ]
         rows.append([{"text": "🔙 بازگشت", "callback_data": "main_menu"}])
@@ -68,21 +83,56 @@ class UsefulContentHandler(BaseHandler):
             return
         page = max(1, page)
         size = 15
-        qs = UsefulContent.objects.filter(brand=self.brand, category=category, is_active=True).order_by("display_order", "title", "pk")
+        qs = UsefulContent.objects.filter(
+            brand=self.brand, category=category, is_active=True
+        ).order_by("display_order", "title", "pk")
         rows = []
         if category == UsefulContent.Category.DOWNLOADS:
             # Preserve installed-app navigation, but do not expose empty groups.
             if await qs.filter(app_family="connectix").aexists():
-                rows.append([{"text": "دریافت اپلیکیشن اصلی (کانکتیکس)", "callback_data": "academy_app_connectix"}])
+                rows.append(
+                    [
+                        {
+                            "text": "دریافت اپلیکیشن اصلی (کانکتیکس)",
+                            "callback_data": "academy_app_connectix",
+                        }
+                    ]
+                )
             if await qs.exclude(app_family__in=["", "connectix"]).aexists():
-                rows.append([{"text": "سایر اپلیکیشن‌ها", "callback_data": "academy_other_apps"}])
+                rows.append(
+                    [
+                        {
+                            "text": "سایر اپلیکیشن‌ها",
+                            "callback_data": "academy_other_apps",
+                        }
+                    ]
+                )
             qs = qs.filter(app_family="")
-        items = [item async for item in qs[(page-1)*size:page*size+1]]
-        rows.extend([[{"text": item.title[:70], "callback_data": f"useful_item_{item.pk}"}] for item in items[:size]])
+        items = [item async for item in qs[(page - 1) * size : page * size + 1]]
+        rows.extend(
+            [
+                [{"text": item.title[:70], "callback_data": f"useful_item_{item.pk}"}]
+                for item in items[:size]
+            ]
+        )
         if page > 1:
-            rows.append([{"text": "◀️ قبلی", "callback_data": f"useful_category_{category}:{page-1}"}])
+            rows.append(
+                [
+                    {
+                        "text": "◀️ قبلی",
+                        "callback_data": f"useful_category_{category}:{page - 1}",
+                    }
+                ]
+            )
         if len(items) > size:
-            rows.append([{"text": "بعدی ▶️", "callback_data": f"useful_category_{category}:{page+1}"}])
+            rows.append(
+                [
+                    {
+                        "text": "بعدی ▶️",
+                        "callback_data": f"useful_category_{category}:{page + 1}",
+                    }
+                ]
+            )
         text = self.CATEGORY_LABELS[category]
         if not rows:
             text += "\n\nهنوز محتوایی برای این بخش ثبت نشده است."
@@ -90,12 +140,18 @@ class UsefulContentHandler(BaseHandler):
         await self._render(callback, text, rows)
 
     async def show_other_apps(self, callback):
-        available = {key async for key in UsefulContent.objects.filter(
-            brand=self.brand, category="downloads", is_active=True
-        ).values_list("app_family", flat=True).distinct()}
+        available = {
+            key
+            async for key in UsefulContent.objects.filter(
+                brand=self.brand, category="downloads", is_active=True
+            )
+            .values_list("app_family", flat=True)
+            .distinct()
+        }
         rows = [
             [{"text": self.APP_LABELS[key], "callback_data": f"academy_app_{key}"}]
-            for key in self.APP_LABELS if key != "connectix" and key in available
+            for key in self.APP_LABELS
+            if key != "connectix" and key in available
         ]
         rows.append(
             [{"text": "🔙 بازگشت", "callback_data": "useful_category_downloads"}]
@@ -137,9 +193,11 @@ class UsefulContentHandler(BaseHandler):
                     [
                         {
                             "text": f"{self.APP_LABELS[family]} {label}",
-                            "callback_data": f"academy_platform_{family}_{key}"
-                            if len(matching) > 1
-                            else f"useful_item_{matching[0].pk}",
+                            "callback_data": (
+                                f"academy_platform_{family}_{key}"
+                                if len(matching) > 1
+                                else f"useful_item_{matching[0].pk}"
+                            ),
                         }
                     ]
                 )
@@ -217,10 +275,18 @@ class UsefulContentHandler(BaseHandler):
         # Navigation stays in the original menu rather than being attached to media.
         async for block in item.messages.all():
             try:
-                await send_academy_message(self.bot, callback.message.chat.id, block.payload)
-            except (TelegramAPIError, ValueError):
-                logger.exception("Academy message delivery failed: lesson=%s message=%s", item.pk, block.pk)
-                await self.bot.send_message(callback.message.chat.id, "این پیام در دسترس نیست.")
+                await send_academy_message(
+                    self.bot, callback.message.chat.id, block.payload
+                )
+            except TelegramAPIError, ValueError:
+                logger.exception(
+                    "Academy message delivery failed: lesson=%s message=%s",
+                    item.pk,
+                    block.pk,
+                )
+                await self.bot.send_message(
+                    callback.message.chat.id, "این پیام در دسترس نیست."
+                )
 
     async def send_installer(self, callback, item_id):
         item = await self._item(item_id)
@@ -230,7 +296,9 @@ class UsefulContentHandler(BaseHandler):
             )
             return
         item.download_url = self._environment_link(item)
-        environment_file_id = self._environment_file_id(item) if not item.telegram_file_id else ""
+        environment_file_id = (
+            self._environment_file_id(item) if not item.telegram_file_id else ""
+        )
         await callback.answer("📥 در حال آماده‌سازی فایل…")
         try:
             if environment_file_id or item.telegram_file_id:

@@ -4,7 +4,7 @@ Subscription Management Handler for Multi-Tenant VPN Bot
 
 import io
 import logging
-from datetime import datetime, timedelta
+from datetime import datetime
 from html import escape
 
 import qrcode
@@ -13,21 +13,21 @@ from aiogram.types import BufferedInputFile
 from django.db.models import Q
 
 from apps.subscriptions.models import (
+    HiddenSubscription,
     Subscription,
     SubscriptionClaim,
     SubscriptionConfig,
     SubscriptionPlan,
-    HiddenSubscription,
 )
+from apps.subscriptions.presentation import (
+    compact_plan_specs,
+    connectix_account_message,
+    number,
+)
+from apps.subscriptions.usage import is_subscription_expired, remaining_usage
 from apps.vpn_providers.models import VPNProvider
-from apps.subscriptions.usage import remaining_usage, is_subscription_expired
-from apps.subscriptions.presentation import compact_plan_specs, number, connectix_account_message
-from apps.subscriptions.policy import temporary_duration_blocked
-from apps.subscriptions.catalog import get_cached_plans
 
 from .base import BaseHandler
-from utils.jalali import jalali_date
-from utils.display_numbers import format_amount
 
 logger = logging.getLogger(__name__)
 
@@ -46,7 +46,9 @@ class SubscriptionHandler(BaseHandler):
     async def show_my_subscriptions(self, callback: types.CallbackQuery, page: int = 1):
         """List subscriptions; selecting one opens its details (not all renewal plans)."""
         user, _ = await self.get_or_create_user(callback.from_user)
-        queryset = Subscription.objects.filter(self.visible_to_user(user), brand=self.brand).exclude(hidden_for_users__user=user)
+        queryset = Subscription.objects.filter(
+            self.visible_to_user(user), brand=self.brand
+        ).exclude(hidden_for_users__user=user)
         total = await queryset.acount()
         per_page = 8
         last_page = max(1, (total + per_page - 1) // per_page)
@@ -54,9 +56,11 @@ class SubscriptionHandler(BaseHandler):
         subscriptions = []
         async for sub in (
             Subscription.objects.filter(self.visible_to_user(user), brand=self.brand)
-            .select_related("plan", "owner", "user", "vpn_provider", "remote_account", "order")
+            .select_related(
+                "plan", "owner", "user", "vpn_provider", "remote_account", "order"
+            )
             .exclude(hidden_for_users__user=user)
-            .order_by("-created_at")[(page - 1) * per_page:page * per_page]
+            .order_by("-created_at")[(page - 1) * per_page : page * per_page]
         ):
             subscriptions.append(sub)
 
@@ -74,14 +78,21 @@ class SubscriptionHandler(BaseHandler):
                 SubscriptionPlan.ServiceCategory.IRAN_IP: "آی‌پی ایران",
             }
             for sub in subscriptions:
-                username = sub.connectix_username or sub.vpn_user_email or str(sub.subscription_id)[:8]
-                service_type = category_labels.get(sub.plan.service_category, sub.plan.name)
+                username = (
+                    sub.connectix_username
+                    or sub.vpn_user_email
+                    or str(sub.subscription_id)[:8]
+                )
+                service_type = category_labels.get(
+                    sub.plan.service_category, sub.plan.name
+                )
                 if sub.plan.plan_type == SubscriptionPlan.PlanType.UNLIMITED:
                     volume = "نامحدود"
                 else:
                     volume = (
                         f"{number(sub.plan.traffic_limit_gb)}گ"
-                        if sub.plan.traffic_limit_gb is not None else "—"
+                        if sub.plan.traffic_limit_gb is not None
+                        else "—"
                     )
                 label = f"{service_type} {volume} {sub.plan.max_users}کاربر _ {sub.display_name or username}"
                 if sub.is_gift and sub.order.recipient_id is None:
@@ -91,17 +102,34 @@ class SubscriptionHandler(BaseHandler):
                     label = f"{label} (منقضی شده · تمدید/حذف)"
                 if len(label) > 62:
                     label = label[:48] + "…" + (" (منقضی شده)" if expired else "")
-                rows.append([{"text": label, "callback_data": f"subscription_details_{sub.pk}",
-                              **({"style": "danger"} if expired else {})}])
+                rows.append(
+                    [
+                        {
+                            "text": label,
+                            "callback_data": f"subscription_details_{sub.pk}",
+                            **({"style": "danger"} if expired else {}),
+                        }
+                    ]
+                )
             if last_page > 1:
-                rows.append([
-                    {"text": label, "callback_data": f"subscriptions_page_{target}"}
-                    for target, label in ((page - 1, "◀️ قبلی"), (page + 1, "بعدی ▶️"))
-                    if 1 <= target <= last_page
-                ])
+                rows.append(
+                    [
+                        {"text": label, "callback_data": f"subscriptions_page_{target}"}
+                        for target, label in (
+                            (page - 1, "◀️ قبلی"),
+                            (page + 1, "بعدی ▶️"),
+                        )
+                        if 1 <= target <= last_page
+                    ]
+                )
             rows.extend(
                 [
-                    [{"text": "🛒 خرید اشتراک جدید", "callback_data": "purchase_subscription"}],
+                    [
+                        {
+                            "text": "🛒 خرید اشتراک جدید",
+                            "callback_data": "purchase_subscription",
+                        }
+                    ],
                     [{"text": "🔙 بازگشت", "callback_data": "main_menu"}],
                 ]
             )
@@ -159,9 +187,7 @@ class SubscriptionHandler(BaseHandler):
         user, _ = await self.get_or_create_user(callback.from_user)
         queryset = Subscription.objects.filter(
             owner=user, brand=self.brand
-        ).select_related(
-            "plan", "vpn_provider", "owner", "user"
-        )
+        ).select_related("plan", "vpn_provider", "owner", "user")
         await self._show_subscription_list(
             callback, queryset, title="👤 اشتراک‌های خودم"
         )
@@ -205,9 +231,7 @@ class SubscriptionHandler(BaseHandler):
                     days_left = (
                         sub.expires_at - datetime.now(sub.expires_at.tzinfo)
                     ).days
-                    remaining = (
-                        f" • {days_left} روز" if days_left > 0 else " • منقضی"
-                    )
+                    remaining = f" • {days_left} روز" if days_left > 0 else " • منقضی"
                 owner = sub.owner.full_name or sub.owner.username
                 owner_suffix = f" • {owner}" if sub.user_id != sub.owner_id else ""
                 rows.append(
@@ -218,9 +242,7 @@ class SubscriptionHandler(BaseHandler):
                         }
                     ]
                 )
-            rows.append(
-                [{"text": "🔙 بازگشت", "callback_data": "my_subscriptions"}]
-            )
+            rows.append([{"text": "🔙 بازگشت", "callback_data": "my_subscriptions"}])
 
         await self.edit_message_with_keyboard(
             callback.message.chat.id,
@@ -249,7 +271,9 @@ class SubscriptionHandler(BaseHandler):
             await callback.answer("اشتراک یافت نشد.", show_alert=True)
             return
         if subscription.is_gift and subscription.order.recipient_id is None:
-            await callback.answer("این اشتراک هدیه هنوز توسط گیرنده دریافت نشده است.", show_alert=True)
+            await callback.answer(
+                "این اشتراک هدیه هنوز توسط گیرنده دریافت نشده است.", show_alert=True
+            )
             return
         plan = subscription.plan
         category = {
@@ -257,12 +281,23 @@ class SubscriptionHandler(BaseHandler):
             SubscriptionPlan.ServiceCategory.ROYAL: "رویال",
             SubscriptionPlan.ServiceCategory.IRAN_IP: "آی‌پی ایران",
         }.get(plan.service_category, "سرویس")
-        volume = "نامحدود" if plan.plan_type == SubscriptionPlan.PlanType.UNLIMITED else (
-            f"{number(plan.traffic_limit_gb)}گ" if plan.traffic_limit_gb is not None else "اشتراک"
+        volume = (
+            "نامحدود"
+            if plan.plan_type == SubscriptionPlan.PlanType.UNLIMITED
+            else (
+                f"{number(plan.traffic_limit_gb)}گ"
+                if plan.traffic_limit_gb is not None
+                else "اشتراک"
+            )
         )
-        duration = f"{number(plan.duration_value)}ماهه" if plan.duration_unit == "months" else (
-            f"{number(plan.duration_value)}{plan.get_duration_unit_display()}"
-            if plan.duration_value else ""
+        duration = (
+            f"{number(plan.duration_value)}ماهه"
+            if plan.duration_unit == "months"
+            else (
+                f"{number(plan.duration_value)}{plan.get_duration_unit_display()}"
+                if plan.duration_value
+                else ""
+            )
         )
         label = f"{volume} {category} {number(plan.max_users)}کاربر {duration}".strip()
         label = label.translate(str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹"))
@@ -271,11 +306,29 @@ class SubscriptionHandler(BaseHandler):
             "همیشه قبل از اتمام تایم یا حجم اشتراک اقدام به تمدید کنید تا اشتراک بعدی برایتان رزرو شود.\n\n"
             "از امتیازات نقد خود برای خرید و تمدید آزادانه‌تر اشتراک خود استفاده کنید."
         )
-        keyboard = self.create_keyboard([
-            [{"text": "🛒 مشاهده سایر اشتراک‌ها", "callback_data": f"browse_renewal_plans_{subscription.pk}", "style": "success"}],
-            [{"text": f"🔄 تمدید همین اشتراک ({label})", "callback_data": f"repurchase_subscription_{subscription.pk}"}],
-            [{"text": "🔙 بازگشت", "callback_data": f"subscription_details_{subscription.pk}"}],
-        ])
+        keyboard = self.create_keyboard(
+            [
+                [
+                    {
+                        "text": "🛒 مشاهده سایر اشتراک‌ها",
+                        "callback_data": f"browse_renewal_plans_{subscription.pk}",
+                        "style": "success",
+                    }
+                ],
+                [
+                    {
+                        "text": f"🔄 تمدید همین اشتراک ({label})",
+                        "callback_data": f"repurchase_subscription_{subscription.pk}",
+                    }
+                ],
+                [
+                    {
+                        "text": "🔙 بازگشت",
+                        "callback_data": f"subscription_details_{subscription.pk}",
+                    }
+                ],
+            ]
+        )
         await self.edit_message_with_keyboard(
             callback.message.chat.id, callback.message.message_id, text, keyboard
         )
@@ -283,6 +336,7 @@ class SubscriptionHandler(BaseHandler):
 
     async def start_rename_subscription(self, callback, subscription_id: int):
         from apps.bot.models import BotState
+
         user, _ = await self.get_or_create_user(callback.from_user)
         allowed = await Subscription.objects.filter(
             self.visible_to_user(user), brand=self.brand, pk=subscription_id
@@ -291,11 +345,13 @@ class SubscriptionHandler(BaseHandler):
             await callback.answer("❌ اشتراک پیدا نشد.", show_alert=True)
             return
         await self.update_user_state(
-            user, BotState.StateType.SUBSCRIPTION_MANAGEMENT,
+            user,
+            BotState.StateType.SUBSCRIPTION_MANAGEMENT,
             {"step": "rename_subscription", "subscription_id": subscription_id},
         )
         await self.edit_message_with_keyboard(
-            callback.message.chat.id, callback.message.message_id,
+            callback.message.chat.id,
+            callback.message.message_id,
             "✏️ نام دلخواه اشتراک را ارسال کنید (۱ تا ۴۰ نویسه).",
             self.get_back_keyboard(f"subscription_details_{subscription_id}"),
         )
@@ -303,6 +359,7 @@ class SubscriptionHandler(BaseHandler):
 
     async def handle_rename_message(self, message, user, state):
         from apps.bot.models import BotState
+
         name = (message.text or "").strip()
         if not 1 <= len(name) <= 40 or any(ord(ch) < 32 for ch in name):
             await message.reply("❌ نام اشتراک باید ۱ تا ۴۰ حرف باشد.")
@@ -319,10 +376,12 @@ class SubscriptionHandler(BaseHandler):
         await self.send_message_with_keyboard(
             message.chat.id,
             f"✅ نام اشتراک در ربات به «{escape(name)}» تغییر کرد.",
-            self.create_keyboard([
-                [{"text": "📱 اشتراک‌های من", "callback_data": "my_subscriptions"}],
-                [{"text": "🏠 منوی اصلی", "callback_data": "main_menu"}],
-            ]),
+            self.create_keyboard(
+                [
+                    [{"text": "📱 اشتراک‌های من", "callback_data": "my_subscriptions"}],
+                    [{"text": "🏠 منوی اصلی", "callback_data": "main_menu"}],
+                ]
+            ),
         )
 
     async def show_subscription_details(
@@ -333,7 +392,9 @@ class SubscriptionHandler(BaseHandler):
 
         try:
             subscription = (
-                await Subscription.objects.select_related("plan", "vpn_provider", "owner", "user", "remote_account", "order")
+                await Subscription.objects.select_related(
+                    "plan", "vpn_provider", "owner", "user", "remote_account", "order"
+                )
                 .filter(self.visible_to_user(user))
                 .exclude(hidden_for_users__user=user)
                 .aget(id=subscription_id, brand=self.brand)
@@ -350,7 +411,11 @@ class SubscriptionHandler(BaseHandler):
         service = category_names.get(subscription.plan.service_category, "سایر")
         traffic, days = remaining_usage(subscription)
         name = (subscription.display_name or "").strip()
-        shown_name = escape(name) if name else "از منو پایین نام اشتراک را تعیین کنید،مثلا (رویال خودم)"
+        shown_name = (
+            escape(name)
+            if name
+            else "از منو پایین نام اشتراک را تعیین کنید،مثلا (رویال خودم)"
+        )
         specs = compact_plan_specs(subscription.plan)
         text = (
             "📱 <b>جزئیات اشتراک</b>\n\n"
@@ -374,17 +439,30 @@ class SubscriptionHandler(BaseHandler):
                     ],
                 ]
             )
-        unclaimed_gift = subscription.is_gift and subscription.order.recipient_id is None
+        unclaimed_gift = (
+            subscription.is_gift and subscription.order.recipient_id is None
+        )
         if unclaimed_gift:
             text += "\n\n🎁 اشتراک هدیه در انتظار ورود و تکمیل پروفایل گیرنده است."
         if is_subscription_expired(subscription) and not unclaimed_gift:
-            keyboard_buttons.append([
-                {"text": "🔄 تمدید", "callback_data": f"renewal_details_{subscription_id}"},
-                {"text": "🗑 حذف", "callback_data": f"hide_subscription_{subscription_id}",
-                 "style": "danger"},
-            ])
-        if (not unclaimed_gift and subscription.status != Subscription.SubscriptionStatus.CANCELLED
-                and not is_subscription_expired(subscription)):
+            keyboard_buttons.append(
+                [
+                    {
+                        "text": "🔄 تمدید",
+                        "callback_data": f"renewal_details_{subscription_id}",
+                    },
+                    {
+                        "text": "🗑 حذف",
+                        "callback_data": f"hide_subscription_{subscription_id}",
+                        "style": "danger",
+                    },
+                ]
+            )
+        if (
+            not unclaimed_gift
+            and subscription.status != Subscription.SubscriptionStatus.CANCELLED
+            and not is_subscription_expired(subscription)
+        ):
             keyboard_buttons.append(
                 [
                     {
@@ -393,8 +471,18 @@ class SubscriptionHandler(BaseHandler):
                     }
                 ]
             )
-        keyboard_buttons.append([{"text": "✏️ نام‌گذاری اشتراک", "callback_data": f"rename_subscription_{subscription.pk}", "style": "success"}])
-        keyboard_buttons.append([{"text": "🔙 بازگشت", "callback_data": "my_subscriptions"}])
+        keyboard_buttons.append(
+            [
+                {
+                    "text": "✏️ نام‌گذاری اشتراک",
+                    "callback_data": f"rename_subscription_{subscription.pk}",
+                    "style": "success",
+                }
+            ]
+        )
+        keyboard_buttons.append(
+            [{"text": "🔙 بازگشت", "callback_data": "my_subscriptions"}]
+        )
 
         keyboard = self.create_keyboard(keyboard_buttons)
 
@@ -413,7 +501,9 @@ class SubscriptionHandler(BaseHandler):
             .afirst()
         )
         if subscription is None or not is_subscription_expired(subscription):
-            await callback.answer("❌ امکان حذف این اشتراک وجود ندارد.", show_alert=True)
+            await callback.answer(
+                "❌ امکان حذف این اشتراک وجود ندارد.", show_alert=True
+            )
             return
         await HiddenSubscription.objects.aget_or_create(
             user=user, subscription=subscription
@@ -428,7 +518,9 @@ class SubscriptionHandler(BaseHandler):
 
         try:
             subscription = (
-                await Subscription.objects.select_related("vpn_provider", "plan", "remote_account")
+                await Subscription.objects.select_related(
+                    "vpn_provider", "plan", "remote_account"
+                )
                 .filter(self.visible_to_user(user))
                 .aget(
                     id=subscription_id,
@@ -453,11 +545,13 @@ class SubscriptionHandler(BaseHandler):
             return
 
         if provider_type == VPNProvider.ProviderType.HIDDIFY:
-            from apps.bot.handlers.subscription_hiddify import SubscriptionHiddifyHandler
-
-            await SubscriptionHiddifyHandler(self.bot, self.brand).get_subscription_config(
-                callback, subscription_id
+            from apps.bot.handlers.subscription_hiddify import (
+                SubscriptionHiddifyHandler,
             )
+
+            await SubscriptionHiddifyHandler(
+                self.bot, self.brand
+            ).get_subscription_config(callback, subscription_id)
             return
 
         try:
@@ -480,22 +574,45 @@ class SubscriptionHandler(BaseHandler):
     ):
         """Send the verified Connectix subscription link and its QR code."""
         remote = getattr(subscription, "remote_account", None)
-        subscription_url = (getattr(remote, "subscription_url", "") or subscription.subscription_url
-                            or (config.subscription_url if config else ""))
+        subscription_url = (
+            getattr(remote, "subscription_url", "")
+            or subscription.subscription_url
+            or (config.subscription_url if config else "")
+        )
         if not subscription_url:
             await callback.answer(
                 "اشتراک هنوز از Connectix آماده نشده است.", show_alert=True
             )
             return
 
-        text = connectix_account_message(subscription, subscription_url=subscription_url)
-        keyboard = self.create_keyboard([
-            [{"text": "نام‌گذاری این اشتراک", "callback_data": f"rename_subscription_{subscription.pk}", "style": "success"}],
-            [{"text": "اپلیکیشن‌های پیشنهادی برای استفاده از کانفیگ", "callback_data": "useful_category_downloads"}],
-            [{"text": "نحوه وارد کردن اشتراک", "callback_data": "useful_category_install"}],
-            [{"text": "آکادمی", "callback_data": "useful_content"}],
-            [{"text": "منو اصلی", "callback_data": "main_menu"}],
-        ])
+        text = connectix_account_message(
+            subscription, subscription_url=subscription_url
+        )
+        keyboard = self.create_keyboard(
+            [
+                [
+                    {
+                        "text": "نام‌گذاری این اشتراک",
+                        "callback_data": f"rename_subscription_{subscription.pk}",
+                        "style": "success",
+                    }
+                ],
+                [
+                    {
+                        "text": "اپلیکیشن‌های پیشنهادی برای استفاده از کانفیگ",
+                        "callback_data": "useful_category_downloads",
+                    }
+                ],
+                [
+                    {
+                        "text": "نحوه وارد کردن اشتراک",
+                        "callback_data": "useful_category_install",
+                    }
+                ],
+                [{"text": "آکادمی", "callback_data": "useful_content"}],
+                [{"text": "منو اصلی", "callback_data": "main_menu"}],
+            ]
+        )
         qr_image = self.generate_qr_code(subscription_url)
         if qr_image:
             try:
@@ -505,7 +622,9 @@ class SubscriptionHandler(BaseHandler):
                     caption="📱 QR Code اتصال",
                 )
             except Exception:
-                logger.exception("QR delivery failed for subscription %s", subscription.pk)
+                logger.exception(
+                    "QR delivery failed for subscription %s", subscription.pk
+                )
         await self.bot.send_message(
             callback.message.chat.id, text, parse_mode="HTML", reply_markup=keyboard
         )
@@ -577,11 +696,27 @@ class SubscriptionHandler(BaseHandler):
                         "callback_data": f"config_file_{subscription.id}",
                     }
                 ],
-                [{"text": "✏️ نام‌گذاری این اشتراک", "callback_data": f"rename_subscription_{subscription.pk}", "style": "success"}],
+                [
+                    {
+                        "text": "✏️ نام‌گذاری این اشتراک",
+                        "callback_data": f"rename_subscription_{subscription.pk}",
+                        "style": "success",
+                    }
+                ],
                 [{"text": "🏠 منوی اصلی", "callback_data": "main_menu"}],
                 [{"text": "📚 آکادمی", "callback_data": "useful_content"}],
-                [{"text": "🧩 نحوه وارد کردن اشتراک", "callback_data": "useful_category_install"}],
-                [{"text": "📥 دانلود و نصب برنامه", "callback_data": "useful_category_downloads"}],
+                [
+                    {
+                        "text": "🧩 نحوه وارد کردن اشتراک",
+                        "callback_data": "useful_category_install",
+                    }
+                ],
+                [
+                    {
+                        "text": "📥 دانلود و نصب برنامه",
+                        "callback_data": "useful_category_downloads",
+                    }
+                ],
             ]
         )
 
@@ -593,11 +728,15 @@ class SubscriptionHandler(BaseHandler):
                 try:
                     await self.bot.send_photo(
                         callback.message.chat.id,
-                        photo=BufferedInputFile(qr_image, filename="subscription_qr.png"),
+                        photo=BufferedInputFile(
+                            qr_image, filename="subscription_qr.png"
+                        ),
                         caption="📱 QR Code لینک اشتراک",
                     )
                 except Exception:
-                    logger.exception("QR delivery failed for subscription %s", subscription.pk)
+                    logger.exception(
+                        "QR delivery failed for subscription %s", subscription.pk
+                    )
 
         await self.bot.send_message(
             callback.message.chat.id, text, parse_mode="HTML", reply_markup=keyboard

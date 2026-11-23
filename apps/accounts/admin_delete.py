@@ -36,7 +36,9 @@ def _delete_model_rows(model, primary_keys, *, using, active):
         seen_blockers = set()
         while True:
             try:
-                model._base_manager.db_manager(using).filter(pk__in=primary_keys).delete()
+                model._base_manager.db_manager(using).filter(
+                    pk__in=primary_keys
+                ).delete()
                 return
             except ProtectedError as error:
                 # PROTECT is evaluated during the collection phase, before
@@ -49,9 +51,7 @@ def _delete_model_rows(model, primary_keys, *, using, active):
                     raise
 
                 signature = frozenset(
-                    (dependent, pk)
-                    for dependent, pks in blockers.items()
-                    for pk in pks
+                    (dependent, pk) for dependent, pks in blockers.items() for pk in pks
                 )
                 if signature in seen_blockers:
                     raise
@@ -78,9 +78,7 @@ class ForceDeleteAdminMixin:
         return deleted, counts, set(), []
 
     def delete_model(self, request, obj):
-        delete_with_protected_relations(
-            self.model._base_manager.filter(pk=obj.pk)
-        )
+        delete_with_protected_relations(self.model._base_manager.filter(pk=obj.pk))
 
     def delete_queryset(self, request, queryset):
         delete_with_protected_relations(queryset)

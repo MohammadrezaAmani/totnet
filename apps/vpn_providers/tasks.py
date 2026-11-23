@@ -11,13 +11,16 @@ from django.core.management import call_command
 from django.db import transaction
 from django.utils import timezone
 
+from apps.subscriptions.catalog import refresh_plan_catalog
 from apps.subscriptions.models import (
     ProviderRemoteSubscription,
     Subscription,
     SubscriptionPlan,
 )
-from apps.subscriptions.catalog import refresh_plan_catalog
-from apps.subscriptions.presentation import connectix_service_category, connectix_plan_name
+from apps.subscriptions.presentation import (
+    connectix_plan_name,
+    connectix_service_category,
+)
 
 from .models import VPNProvider, VPNProviderHealthCheck, VPNProviderStats
 from .services.base import VPNProviderFactory, VPNUser
@@ -148,9 +151,7 @@ def sync_connectix_status(provider):
         remote_account.remote_status = (
             "expired"
             if record.is_expired
-            else "active"
-            if record.is_active
-            else "inactive"
+            else "active" if record.is_active else "inactive"
         )
         if record.subscription_link:
             remote_account.subscription_url = record.subscription_link
@@ -177,12 +178,18 @@ def sync_connectix_status(provider):
 
         subscription = remote_account.subscription
         from apps.subscriptions.usage import connectix_consumption_gb
-        used = connectix_consumption_gb(record.used_traffic, provider.configuration or {})
+
+        used = connectix_consumption_gb(
+            record.used_traffic, provider.configuration or {}
+        )
         usage_fields = {}
         if used is not None:
             usage_fields["traffic_used_gb"] = used
-        if (subscription.traffic_limit_gb is None and subscription.plan.plan_type != SubscriptionPlan.PlanType.UNLIMITED
-                and subscription.plan.traffic_limit_gb is not None):
+        if (
+            subscription.traffic_limit_gb is None
+            and subscription.plan.plan_type != SubscriptionPlan.PlanType.UNLIMITED
+            and subscription.plan.traffic_limit_gb is not None
+        ):
             usage_fields["traffic_limit_gb"] = subscription.plan.traffic_limit_gb
         if record.subscription_link:
             usage_fields["subscription_url"] = record.subscription_link
@@ -221,7 +228,7 @@ def _connectix_decimal(value, *, default=Decimal("0")):
         return default
     try:
         return Decimal(str(value).replace(",", "").strip())
-    except (InvalidOperation, ValueError):
+    except InvalidOperation, ValueError:
         return default
 
 
@@ -257,10 +264,15 @@ def sync_connectix_plans(self, provider_id: int):
 
     async def fetch_plans():
         try:
-            plans = await client.client.get_seller_plans(for_client_page=False, is_archived=False)
+            plans = await client.client.get_seller_plans(
+                for_client_page=False, is_archived=False
+            )
             metadata = await client.client.get_client_metadata()
-            allowed_ids = {str(item["id"]) for item in metadata["seller_plans"]
-                           if isinstance(item, dict) and item.get("id")}
+            allowed_ids = {
+                str(item["id"])
+                for item in metadata["seller_plans"]
+                if isinstance(item, dict) and item.get("id")
+            }
             return plans, allowed_ids
         finally:
             await client.close()
@@ -285,8 +297,11 @@ def sync_connectix_plans(self, provider_id: int):
         group_is_mapped = bool(upstream.group_id and upstream.count_of_devices)
         # Panel archiving OR hiding from bot always wins over local display prefs.
         # Local `is_visible=False` must additionally remain preserved on sync.
-        purchasable = (group_is_mapped and upstream.plan_id in allowed_ids
-                       and upstream.displayed_in_robot is not False)
+        purchasable = (
+            group_is_mapped
+            and upstream.plan_id in allowed_ids
+            and upstream.displayed_in_robot is not False
+        )
         if not group_is_mapped:
             logger.warning(
                 "Connectix plan %s has no matched group ID (%r); importing hidden",
@@ -299,11 +314,13 @@ def sync_connectix_plans(self, provider_id: int):
             parsed_period = int(Decimal(upstream.period)) if upstream.period else None
             if parsed_period and duration_unit:
                 duration_value = parsed_period
-        except (InvalidOperation, ValueError):
+        except InvalidOperation, ValueError:
             pass
         raw_traffic = str(upstream.traffic_amount or "").strip()
         unlimited = raw_traffic.casefold() in {"∞", "inf", "infinite", "unlimited"}
-        traffic = None if unlimited or not raw_traffic else _connectix_decimal(raw_traffic)
+        traffic = (
+            None if unlimited or not raw_traffic else _connectix_decimal(raw_traffic)
+        )
         if unlimited:
             plan_type = SubscriptionPlan.PlanType.UNLIMITED
             traffic = None
@@ -323,9 +340,12 @@ def sync_connectix_plans(self, provider_id: int):
             upstream.group_name, existing.service_category if existing else "normal"
         )
         title = connectix_plan_name(
-            max_users=upstream.count_of_devices or 1, plan_type=plan_type,
-            traffic_limit_gb=traffic, duration_value=duration_value,
-            duration_unit=duration_unit, service_category=category,
+            max_users=upstream.count_of_devices or 1,
+            plan_type=plan_type,
+            traffic_limit_gb=traffic,
+            duration_value=duration_value,
+            duration_unit=duration_unit,
+            service_category=category,
         )
         other_plans = SubscriptionPlan.objects.filter(brand=provider.brand)
         if existing:
@@ -336,9 +356,10 @@ def sync_connectix_plans(self, provider_id: int):
             suffix = f"_p{provider.pk}_{upstream.plan_id[:12]}"
             if collision_number:
                 suffix += f"_{collision_number}"
-            title = f"{base_title[:100 - len(suffix)]}{suffix}"
+            title = f"{base_title[: 100 - len(suffix)]}{suffix}"
             collision_number += 1
         from apps.subscriptions.policy import gift_days_from_name
+
         gift_days = gift_days_from_name(upstream.title, title)
         upstream_cost = _connectix_decimal(upstream.price)
         sell_price = _connectix_decimal(upstream.sell_price)

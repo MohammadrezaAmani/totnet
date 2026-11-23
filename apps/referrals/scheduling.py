@@ -12,6 +12,7 @@ from apps.accounts.models import User
 from apps.bot.models import BotState
 from apps.orders.models import Order, Payment
 from apps.subscriptions.models import Subscription
+
 from .models import (
     GamificationNotification,
     NotificationRule,
@@ -40,33 +41,54 @@ def audience_users(brand_id, audience="all"):
             matches_audience=audience != "inactive"
         )
     if audience in {"never_paid", "paid"}:
-        paid = (Order.objects.filter(
-            brand_id=brand_id, user_id=OuterRef("pk"), final_price__gt=0,
-            status__in=(Order.OrderStatus.PAID, Order.OrderStatus.PROCESSING,
-                        Order.OrderStatus.COMPLETED),
-        ).exclude(order_type=Order.OrderType.REWARD_REDEMPTION)
-            .annotate(confirmed_total=Sum(
-                "payments__amount",
-                filter=Q(payments__status=Payment.PaymentStatus.CONFIRMED),
-            ))
-            .filter(confirmed_total__gte=F("final_price")))
+        paid = (
+            Order.objects.filter(
+                brand_id=brand_id,
+                user_id=OuterRef("pk"),
+                final_price__gt=0,
+                status__in=(
+                    Order.OrderStatus.PAID,
+                    Order.OrderStatus.PROCESSING,
+                    Order.OrderStatus.COMPLETED,
+                ),
+            )
+            .exclude(order_type=Order.OrderType.REWARD_REDEMPTION)
+            .annotate(
+                confirmed_total=Sum(
+                    "payments__amount",
+                    filter=Q(payments__status=Payment.PaymentStatus.CONFIRMED),
+                )
+            )
+            .filter(confirmed_total__gte=F("final_price"))
+        )
         return users.alias(has_purchase=Exists(paid)).filter(
             has_purchase=(audience == "paid")
         )
     if audience in {"profile_incomplete", "profile_initial", "profile_complete"}:
         from apps.accounts.models import UserProfile
+
         profiles = UserProfile.objects.filter(user_id=OuterRef("pk"))
-        has_device = Exists(profiles.filter(
-            Q(devices__0__isnull=False) | (Q(device_type__isnull=False) & ~Q(device_type=""))
-        ))
+        has_device = Exists(
+            profiles.filter(
+                Q(devices__0__isnull=False)
+                | (Q(device_type__isnull=False) & ~Q(device_type=""))
+            )
+        )
         complete = Exists(profiles.filter(~Q(living_location="")))
         users = users.alias(has_device=has_device, full_profile=complete)
-        initial = (Q(full_name__isnull=False) & ~Q(full_name="") &
-                   Q(phone_number__isnull=False) & ~Q(phone_number="") & Q(has_device=True))
+        initial = (
+            Q(full_name__isnull=False)
+            & ~Q(full_name="")
+            & Q(phone_number__isnull=False)
+            & ~Q(phone_number="")
+            & Q(has_device=True)
+        )
         if audience == "profile_incomplete":
             return users.exclude(initial)
         if audience == "profile_initial":
-            return users.filter(initial).filter(Q(birth_date__isnull=True) | Q(full_profile=False))
+            return users.filter(initial).filter(
+                Q(birth_date__isnull=True) | Q(full_profile=False)
+            )
         return users.filter(initial, birth_date__isnull=False, full_profile=True)
     return users
 
@@ -79,10 +101,13 @@ def lifecycle_candidates(
     users = audience_users(brand_id, audience)
     if trigger == NotificationTrigger.REFERRAL_LINK_JOIN:
         from .models import ReferralClick
+
         visits = (
             ReferralClick.objects.filter(
-                brand_id=brand_id, visitor__in=users,
-                is_registration=True, created_at__lte=cutoff,
+                brand_id=brand_id,
+                visitor__in=users,
+                is_registration=True,
+                created_at__lte=cutoff,
                 link__is_active=True,
             )
             .select_related("visitor", "link", "link__welcome_coupon")
@@ -94,7 +119,8 @@ def lifecycle_candidates(
     if trigger == NotificationTrigger.FIRST_ACTIVE_SUBSCRIPTION:
         active_subscriptions = (
             Subscription.objects.filter(
-                brand_id=brand_id, owner__in=users,
+                brand_id=brand_id,
+                owner__in=users,
                 status=Subscription.SubscriptionStatus.ACTIVE,
             )
             .select_related("owner")
@@ -156,12 +182,15 @@ def lifecycle_candidates(
 
 def _render_rule_message(message, referral_visit=None):
     """Escape admin copy and inject scoped, safe referral-promo variables."""
-    from html import escape
+
     safe = escape(message)
     if referral_visit and referral_visit.link.welcome_coupon_id:
         link = referral_visit.link
-        expires_at = referral_visit.created_at + timedelta(hours=link.welcome_coupon_valid_hours)
+        expires_at = referral_visit.created_at + timedelta(
+            hours=link.welcome_coupon_valid_hours
+        )
         from utils.jalali import jalali_date
+
         replacements = {
             "{coupon_code}": escape(link.welcome_coupon.code),
             "{coupon_expiry}": escape(str(jalali_date(expires_at, time=True))),
@@ -193,12 +222,16 @@ def run_notification_rules(limit=500):
             referral_visit = None
             if rule.trigger == NotificationTrigger.REFERRAL_LINK_JOIN:
                 from .models import ReferralClick
+
                 visit_id = int(occurrence.rsplit(":", 1)[-1])
-                referral_visit = ReferralClick.objects.select_related(
-                    "link", "link__welcome_coupon"
-                ).filter(pk=visit_id, brand_id=rule.brand_id, visitor=user).first()
+                referral_visit = (
+                    ReferralClick.objects.select_related("link", "link__welcome_coupon")
+                    .filter(pk=visit_id, brand_id=rule.brand_id, visitor=user)
+                    .first()
+                )
                 if not referral_visit or (
-                    rule.referral_link_id and referral_visit.link_id != rule.referral_link_id
+                    rule.referral_link_id
+                    and referral_visit.link_id != rule.referral_link_id
                 ):
                     continue
             if (
@@ -229,7 +262,9 @@ def run_notification_rules(limit=500):
                 # A completed profile may not have received a pill (for example,
                 # where rewards are disabled). Do not keep nagging that user.
                 if profile.profile_reward_granted_at or (
-                    user.full_name and user.birth_date and user.phone_number
+                    user.full_name
+                    and user.birth_date
+                    and user.phone_number
                     and profile.living_location
                 ):
                     continue

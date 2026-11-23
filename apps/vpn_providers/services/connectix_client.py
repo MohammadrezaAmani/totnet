@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import logging
 import asyncio
+import logging
 from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import urlsplit
@@ -181,7 +181,8 @@ class ConnectixClient:
     async def _login(self) -> None:
         try:
             response = await self._send(
-                "POST", self.LOGIN_PATH,
+                "POST",
+                self.LOGIN_PATH,
                 json={
                     "email": self.username,
                     "password": self._password,
@@ -216,7 +217,9 @@ class ConnectixClient:
         attempts = 3 if method.upper() == "GET" or path == self.LOGIN_PATH else 1
         for attempt in range(attempts):
             try:
-                return await self._client.request(method, f"{self.base_url}{path}", **kwargs)
+                return await self._client.request(
+                    method, f"{self.base_url}{path}", **kwargs
+                )
             except httpx.RequestError:
                 if attempt + 1 == attempts:
                     raise
@@ -264,9 +267,7 @@ class ConnectixClient:
         if response.status_code == 422:
             fields = _validation_error_fields(response)
             detail = f": {', '.join(fields)}" if fields else ""
-            raise ConnectixValidationError(
-                f"Connectix rejected request fields{detail}"
-            )
+            raise ConnectixValidationError(f"Connectix rejected request fields{detail}")
         if response.status_code == 429:
             raise ConnectixUpstreamError("Connectix rate limit was reached")
         if response.status_code >= 500:

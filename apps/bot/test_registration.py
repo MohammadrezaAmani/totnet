@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 
 from aiogram import Bot, Dispatcher, types
 from aiogram.client.session.base import BaseSession
-from aiogram.methods import DeleteMessage, EditMessageReplyMarkup, GetMe, SendMessage
+from aiogram.methods import DeleteMessage, GetMe, SendMessage
 from asgiref.sync import async_to_sync
 from django.contrib.admin.sites import AdminSite
 from django.core.cache import cache
@@ -48,11 +48,14 @@ class RecordingSession(BaseSession):
                 date=datetime.now(timezone.utc),
                 chat=types.Chat(id=method.chat_id, type="private"),
                 text=getattr(method, "text", None),
-                reply_markup=getattr(method, "reply_markup", None)
-                if isinstance(
-                    getattr(method, "reply_markup", None), types.InlineKeyboardMarkup
-                )
-                else None,
+                reply_markup=(
+                    getattr(method, "reply_markup", None)
+                    if isinstance(
+                        getattr(method, "reply_markup", None),
+                        types.InlineKeyboardMarkup,
+                    )
+                    else None
+                ),
             )
         return True
 
@@ -169,8 +172,11 @@ class RegistrationFlowTests(TestCase):
 
     def test_ownerless_campaign_link_admits_a_new_user_in_invite_only_mode(self):
         from apps.referrals.models import ReferralClick
+
         campaign = ReferralLink.objects.create(
-            brand=self.brand, user=None, code="2fcb3d6b94ba4d66bc12",
+            brand=self.brand,
+            user=None,
+            code="2fcb3d6b94ba4d66bc12",
             campaign_name="Current users2",
         )
         self.feed(text="/start 2fcb3d6b94ba4d66bc12")
@@ -185,7 +191,8 @@ class RegistrationFlowTests(TestCase):
     def test_referral_start_does_not_send_acknowledgement_to_invited_user(self):
         self.feed(text="/start VALID")
         sent_texts = [
-            method.text for method in self.session.calls
+            method.text
+            for method in self.session.calls
             if isinstance(method, SendMessage)
         ]
         self.assertEqual(len(sent_texts), 1)
@@ -200,16 +207,15 @@ class RegistrationFlowTests(TestCase):
     def test_main_menu_has_no_auto_explanation(self):
         self.feed(text="/start", user_id=1)
         sent_texts = [
-            method.text for method in self.session.calls
+            method.text
+            for method in self.session.calls
             if isinstance(method, SendMessage)
         ]
         self.assertEqual(len(sent_texts), 1)
         self.assertIn("🏠 منوی اصلی", sent_texts[0])
         self.assertNotIn("📖", sent_texts[0])
         self.assertNotIn("از منوی اصلی می‌توانید", sent_texts[0])
-        self.assertEqual(
-            BotState.objects.get(user=self.owner).seen_sections, {}
-        )
+        self.assertEqual(BotState.objects.get(user=self.owner).seen_sections, {})
 
     def test_only_explicit_first_visit_text_is_displayed_once(self):
         # Default copy is suppressed without marking the section as already seen.
@@ -313,7 +319,9 @@ class RegistrationFlowTests(TestCase):
         self.assertEqual(state.current_state, "main_menu")
         self.assertIsNone(state.last_message_id)
         cleaned_ids = {
-            call.message_id for call in self.session.calls if isinstance(call, DeleteMessage)
+            call.message_id
+            for call in self.session.calls
+            if isinstance(call, DeleteMessage)
         }
         self.assertTrue({welcome_id, name_id, phone_id} <= cleaned_ids)
 

@@ -14,7 +14,9 @@ from apps.brands.models import Brand, BrandConfiguration
 class RequiredChannelJoinApprovalTests(TestCase):
     def setUp(self):
         self.brand = Brand.objects.create(
-            name="Join brand", slug="join-brand", bot_token="123:dummy",
+            name="Join brand",
+            slug="join-brand",
+            bot_token="123:dummy",
             contact_email="join@example.invalid",
         )
         self.config = BrandConfiguration.objects.create(
@@ -25,7 +27,8 @@ class RequiredChannelJoinApprovalTests(TestCase):
             username="join-user", telegram_id=12345, brand=self.brand
         )
         self.profile = UserProfile.objects.create(
-            user=self.user, channel_join_required=True,
+            user=self.user,
+            channel_join_required=True,
             channel_join_verified=False,
         )
 
@@ -37,9 +40,7 @@ class RequiredChannelJoinApprovalTests(TestCase):
         )
 
     def approve(self, req):
-        return async_to_sync(approve_required_channel_join)(
-            req, brand_id=self.brand.pk
-        )
+        return async_to_sync(approve_required_channel_join)(req, brand_id=self.brand.pk)
 
     def test_registered_user_is_approved_without_extra_opt_in_setting(self):
         req = self.request()
@@ -67,12 +68,12 @@ class RequiredChannelJoinApprovalTests(TestCase):
 
     def test_does_not_approve_other_brands_user(self):
         other = Brand.objects.create(
-            name="Other join brand", slug="other-join-brand", bot_token="456:dummy",
+            name="Other join brand",
+            slug="other-join-brand",
+            bot_token="456:dummy",
             contact_email="other@example.invalid",
         )
-        User.objects.create_user(
-            username="outsider", telegram_id=99999, brand=other
-        )
+        User.objects.create_user(username="outsider", telegram_id=99999, brand=other)
         req = self.request(telegram_id=99999)
         self.assertFalse(self.approve(req))
         req.approve.assert_not_awaited()
@@ -99,7 +100,15 @@ class RequiredChannelJoinApprovalTests(TestCase):
         req.approve.assert_not_awaited()
 
     def test_numeric_id_requires_exact_channel_and_username_is_case_insensitive(self):
-        self.assertTrue(is_required_channel(SimpleNamespace(id=-100123, username=None), "-100123"))
-        self.assertFalse(is_required_channel(SimpleNamespace(id=-100123, username="x"), "-100124"))
-        self.assertTrue(is_required_channel(SimpleNamespace(id=-100123, username="X"), "@x"))
-        self.assertFalse(is_required_channel(SimpleNamespace(id=-100123, username="x"), None))
+        self.assertTrue(
+            is_required_channel(SimpleNamespace(id=-100123, username=None), "-100123")
+        )
+        self.assertFalse(
+            is_required_channel(SimpleNamespace(id=-100123, username="x"), "-100124")
+        )
+        self.assertTrue(
+            is_required_channel(SimpleNamespace(id=-100123, username="X"), "@x")
+        )
+        self.assertFalse(
+            is_required_channel(SimpleNamespace(id=-100123, username="x"), None)
+        )

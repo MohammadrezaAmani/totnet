@@ -26,13 +26,14 @@ from apps.orders.models import (
 from apps.orders.services import (
     WalletCouponError,
     WalletOperationError,
-    credit_wallet as apply_wallet_credit,
-    debit_wallet as apply_wallet_debit,
-    redeem_wallet_coupon,
-    validate_stars_pre_checkout,
     confirm_stars_payment,
 )
-
+from apps.orders.services import credit_wallet as apply_wallet_credit
+from apps.orders.services import debit_wallet as apply_wallet_debit
+from apps.orders.services import (
+    redeem_wallet_coupon,
+    validate_stars_pre_checkout,
+)
 from utils.display_numbers import format_amount
 
 from .base import BaseHandler
@@ -147,7 +148,12 @@ class WalletHandler(BaseHandler):
 با معرفی نزدیکان خود کاهش هزینه دائمی داشته باشید!
 """
 
-        text = await self.section_intro_once(user, "wallet", "اعتبار نقدی شما هنگام خرید از مبلغ اشتراک کسر می‌شود.") + text
+        text = (
+            await self.section_intro_once(
+                user, "wallet", "اعتبار نقدی شما هنگام خرید از مبلغ اشتراک کسر می‌شود."
+            )
+            + text
+        )
 
         # Add recent transactions
         if recent_transactions:
@@ -157,7 +163,9 @@ class WalletHandler(BaseHandler):
                 icon = self._get_transaction_icon(trans.transaction_type)
                 delta = trans.balance_after - trans.balance_before
                 sign = "+" if delta >= 0 else "-"
-                amount_str = f"{sign}{self.format_price(abs(trans.amount), wallet.currency)}"
+                amount_str = (
+                    f"{sign}{self.format_price(abs(trans.amount), wallet.currency)}"
+                )
                 date_str = self._format_persian_date(trans.created_at)
                 description = self._truncate_text(trans.description or "تراکنش", 18)
 
@@ -254,7 +262,9 @@ class WalletHandler(BaseHandler):
                 icon = self._get_transaction_icon(trans.transaction_type)
                 delta = trans.balance_after - trans.balance_before
                 sign = "+" if delta >= 0 else "-"
-                amount_str = f"{sign}{self.format_price(abs(trans.amount), wallet.currency)}"
+                amount_str = (
+                    f"{sign}{self.format_price(abs(trans.amount), wallet.currency)}"
+                )
                 date_str = self._format_persian_date(trans.created_at)
                 description = trans.description or "تراکنش"
                 type_display = trans.get_transaction_type_display()
@@ -426,7 +436,9 @@ class WalletHandler(BaseHandler):
 
             limits = self.LIMITS.get(wallet.currency)
             if not limits:
-                raise WalletOperationError("Wallet currency is not supported for top-ups")
+                raise WalletOperationError(
+                    "Wallet currency is not supported for top-ups"
+                )
             symbol = self._get_currency_symbol(wallet.currency)
 
             if amount < limits["min"]:
@@ -444,7 +456,7 @@ class WalletHandler(BaseHandler):
             # Proceed to payment method selection
             await self.show_payment_methods(message.chat.id, user, amount)
 
-        except (ValueError, InvalidOperation, WalletOperationError):
+        except ValueError, InvalidOperation, WalletOperationError:
             await message.reply(
                 "❌ لطفاً یک عدد معتبر وارد کنید.\n\n💡 مثال: 50000 یا 100000"
             )
@@ -704,7 +716,9 @@ class WalletHandler(BaseHandler):
         try:
             amount = self._validated_charge_amount(amount, wallet.currency)
         except WalletOperationError:
-            await message.reply("❌ مبلغ پرداخت منقضی یا نامعتبر است. دوباره شارژ را آغاز کنید.")
+            await message.reply(
+                "❌ مبلغ پرداخت منقضی یا نامعتبر است. دوباره شارژ را آغاز کنید."
+            )
             await self.update_user_state(user, BotState.StateType.MAIN_MENU)
             return
 
@@ -785,15 +799,21 @@ class WalletHandler(BaseHandler):
     ) -> bool:
         """ارسال رسید به ادمین برای تأیید/رد"""
         from apps.accounts.models import User
-        identity = await User.objects.filter(pk=payment.user_id).values(
-            "telegram_id", "referred_by__telegram_id",
-        ).afirst()
+
+        identity = (
+            await User.objects.filter(pk=payment.user_id)
+            .values(
+                "telegram_id",
+                "referred_by__telegram_id",
+            )
+            .afirst()
+        )
         numeric_id = identity["telegram_id"] if identity else None
         referrer_id = identity["referred_by__telegram_id"] if identity else None
         admin_text = (
             "🧾 <b>شارژ کیف پول</b>\n"
             f"مبلغ: {self.format_price(payment.amount, payment.currency)}\n"
-            f"آیدی عددی واریزکننده: <a href=\"tg://user?id={numeric_id}\">{numeric_id}</a>\n"
+            f'آیدی عددی واریزکننده: <a href="tg://user?id={numeric_id}">{numeric_id}</a>\n'
             f"آیدی عددی معرف: {referrer_id or 'ندارد'}\n"
             f"شناسه پرداخت: <code>{payment.payment_id}</code>"
         )
@@ -824,9 +844,11 @@ class WalletHandler(BaseHandler):
                 )
                 notified += 1
                 from apps.orders.models import AdminReceiptMessage
+
                 if isinstance(getattr(sent, "message_id", None), int):
                     await AdminReceiptMessage.objects.aget_or_create(
-                        payment=payment, chat_id=user.telegram_id,
+                        payment=payment,
+                        chat_id=user.telegram_id,
                         message_id=sent.message_id,
                     )
             except Exception:
@@ -848,42 +870,54 @@ class WalletHandler(BaseHandler):
             )
         return notified > 0
 
-    async def admin_confirm_payment(self, callback: types.CallbackQuery, payment_id: int):
+    async def admin_confirm_payment(
+        self, callback: types.CallbackQuery, payment_id: int
+    ):
         user, _ = await self.get_or_create_user(callback.from_user, use_cache=False)
         if not await self.has_admin_access(user):
             await callback.answer("⛔ دسترسی ادمین ندارید.", show_alert=True)
             return
         from apps.orders.approval import ReceiptReviewError, review_direct_deposit
+
         try:
             await sync_to_async(review_direct_deposit, thread_sensitive=True)(
-                payment_id=payment_id, brand_id=self.brand.pk, reviewer_id=user.pk,
+                payment_id=payment_id,
+                brand_id=self.brand.pk,
+                reviewer_id=user.pk,
                 approve=True,
             )
         except ReceiptReviewError as exc:
             await callback.answer(str(exc), show_alert=True)
             return
         from aiogram.exceptions import TelegramBadRequest
+
         try:
             await callback.message.edit_reply_markup(reply_markup=None)
         except TelegramBadRequest:
             pass  # The receipt might already have been deleted by the cleanup worker.
         await callback.answer("✅ پرداخت تأیید شد.")
 
-    async def admin_reject_payment(self, callback: types.CallbackQuery, payment_id: int):
+    async def admin_reject_payment(
+        self, callback: types.CallbackQuery, payment_id: int
+    ):
         user, _ = await self.get_or_create_user(callback.from_user, use_cache=False)
         if not await self.has_admin_access(user):
             await callback.answer("⛔ دسترسی ادمین ندارید.", show_alert=True)
             return
         from apps.orders.approval import ReceiptReviewError, review_direct_deposit
+
         try:
             await sync_to_async(review_direct_deposit, thread_sensitive=True)(
-                payment_id=payment_id, brand_id=self.brand.pk, reviewer_id=user.pk,
+                payment_id=payment_id,
+                brand_id=self.brand.pk,
+                reviewer_id=user.pk,
                 approve=False,
             )
         except ReceiptReviewError as exc:
             await callback.answer(str(exc), show_alert=True)
             return
         from aiogram.exceptions import TelegramBadRequest
+
         try:
             await callback.message.edit_reply_markup(reply_markup=None)
         except TelegramBadRequest:
@@ -963,7 +997,9 @@ class WalletHandler(BaseHandler):
             [{"text": "🔙 بازگشت", "callback_data": f"charge_amount_{int(amount)}"}]
         )
         if len(button_rows) == 1:
-            await callback.answer("برای رمزارزها نرخ تبدیل معتبر ثبت نشده است.", show_alert=True)
+            await callback.answer(
+                "برای رمزارزها نرخ تبدیل معتبر ثبت نشده است.", show_alert=True
+            )
             return
         keyboard = self.create_keyboard(button_rows)
 
@@ -1001,7 +1037,9 @@ class WalletHandler(BaseHandler):
             return
 
         if crypto.conversion_rate <= 0:
-            await callback.answer("❌ نرخ تبدیل رمزارز تنظیم نشده است.", show_alert=True)
+            await callback.answer(
+                "❌ نرخ تبدیل رمزارز تنظیم نشده است.", show_alert=True
+            )
             return
 
         # Calculate crypto amount based on conversion rate
@@ -1171,8 +1209,15 @@ TXID یک رشته طولانی از حروف و اعداد است که پس ا�
         """Validate a crypto reference and route it to an admin for review."""
         txid = (message.text or "").strip()
         payment_id = state.state_data.get("payment_id") if state.state_data else None
-        if not payment_id or not txid or len(txid) > 255 or any(ch.isspace() for ch in txid):
-            await message.reply("❌ شناسهٔ تراکنش نامعتبر است. فقط TXID معتبر را ارسال کنید.")
+        if (
+            not payment_id
+            or not txid
+            or len(txid) > 255
+            or any(ch.isspace() for ch in txid)
+        ):
+            await message.reply(
+                "❌ شناسهٔ تراکنش نامعتبر است. فقط TXID معتبر را ارسال کنید."
+            )
             return
 
         try:
@@ -1219,10 +1264,18 @@ TXID یک رشته طولانی از حروف و اعداد است که پس ا�
 
     async def _notify_admin_crypto_payment(self, payment: Payment) -> bool:
         keyboard = self.create_keyboard(
-            [[
-                {"text": "✅ تأیید", "callback_data": f"admin_confirm_wallet_{payment.pk}"},
-                {"text": "❌ رد", "callback_data": f"admin_reject_wallet_{payment.pk}"},
-            ]]
+            [
+                [
+                    {
+                        "text": "✅ تأیید",
+                        "callback_data": f"admin_confirm_wallet_{payment.pk}",
+                    },
+                    {
+                        "text": "❌ رد",
+                        "callback_data": f"admin_reject_wallet_{payment.pk}",
+                    },
+                ]
+            ]
         )
         text = (
             "₿ رسید رمزارز برای بررسی\n"
@@ -1256,7 +1309,9 @@ TXID یک رشته طولانی از حروف و اعداد است که پس ا�
         user, _ = await self.get_or_create_user(callback.from_user)
         wallet = await self.get_or_create_wallet(user)
         if wallet.currency != "USD":
-            await callback.answer("پرداخت با ستاره فقط برای کیف پول دلاری فعال است.", show_alert=True)
+            await callback.answer(
+                "پرداخت با ستاره فقط برای کیف پول دلاری فعال است.", show_alert=True
+            )
             return
         if not wallet.is_active or wallet.is_frozen:
             await callback.answer("❌ کیف پول شما در دسترس نیست.", show_alert=True)
@@ -1280,8 +1335,18 @@ TXID یک رشته طولانی از حروف و اعداد است که پس ا�
         """
         keyboard = self.create_keyboard(
             [
-                [{"text": f"⭐ پرداخت {stars_amount:,} ستاره", "callback_data": f"wallet_stars_pay_{stars_amount}_{int(amount * 100)}"}],
-                [{"text": "🔙 بازگشت", "callback_data": f"charge_amount_{int(amount)}"}],
+                [
+                    {
+                        "text": f"⭐ پرداخت {stars_amount:,} ستاره",
+                        "callback_data": f"wallet_stars_pay_{stars_amount}_{int(amount * 100)}",
+                    }
+                ],
+                [
+                    {
+                        "text": "🔙 بازگشت",
+                        "callback_data": f"charge_amount_{int(amount)}",
+                    }
+                ],
             ]
         )
         await self._safe_edit_message(
@@ -1297,7 +1362,9 @@ TXID یک رشته طولانی از حروف و اعداد است که پس ا�
         wallet = await self.get_or_create_wallet(user)
         amount = Decimal(str(amount_cents)) / Decimal("100")
         if wallet.currency != "USD" or not wallet.is_active or wallet.is_frozen:
-            await callback.answer("❌ پرداخت با ستاره برای این کیف پول در دسترس نیست.", show_alert=True)
+            await callback.answer(
+                "❌ پرداخت با ستاره برای این کیف پول در دسترس نیست.", show_alert=True
+            )
             return
         try:
             amount = self._validated_charge_amount(amount, wallet.currency)
@@ -1306,7 +1373,9 @@ TXID یک رشته طولانی از حروف و اعداد است که پس ا�
             return
         expected_stars = int(amount * 100)
         if stars_amount != expected_stars:
-            await callback.answer("❌ مبلغ فاکتور تغییر کرده؛ دوباره تلاش کنید.", show_alert=True)
+            await callback.answer(
+                "❌ مبلغ فاکتور تغییر کرده؛ دوباره تلاش کنید.", show_alert=True
+            )
             return
 
         payment = await Payment.objects.acreate(
@@ -1328,7 +1397,11 @@ TXID یک رشته طولانی از حروف و اعداد است که پس ا�
             description=f"شارژ {format_amount(amount)} {symbol} به کیف پول شما",
             payload=f"wallet_charge_{payment.payment_id.hex}",
             currency="XTR",
-            prices=[LabeledPrice(label=f"شارژ {format_amount(amount)} {symbol}", amount=stars_amount)],
+            prices=[
+                LabeledPrice(
+                    label=f"شارژ {format_amount(amount)} {symbol}", amount=stars_amount
+                )
+            ],
             provider_token="",
         )
         await callback.answer()
@@ -1352,7 +1425,9 @@ TXID یک رشته طولانی از حروف و اعداد است که پس ا�
                 raise WalletOperationError("Stars invoice did not match the payment")
             await pre_checkout_query.answer(ok=True)
         except Exception as exc:
-            logger.warning("Rejected Telegram Stars pre-checkout (%s)", type(exc).__name__)
+            logger.warning(
+                "Rejected Telegram Stars pre-checkout (%s)", type(exc).__name__
+            )
             await pre_checkout_query.answer(
                 ok=False,
                 error_message="فاکتور نامعتبر یا منقضی است. دوباره از کیف پول پرداخت را آغاز کنید.",
@@ -1366,13 +1441,13 @@ TXID یک رشته طولانی از حروف و اعداد است که پس ا�
         prefix = "wallet_charge_"
         payload = successful_payment.invoice_payload or ""
         if not payload.startswith(prefix):
-            await message.reply("❌ فاکتور پرداخت شناسایی نشد؛ با پشتیبانی تماس بگیرید.")
+            await message.reply(
+                "❌ فاکتور پرداخت شناسایی نشد؛ با پشتیبانی تماس بگیرید."
+            )
             return
         payment_id = payload.removeprefix(prefix)
         try:
-            payment = await sync_to_async(
-                confirm_stars_payment, thread_sensitive=True
-            )(
+            payment = await sync_to_async(confirm_stars_payment, thread_sensitive=True)(
                 payment_id=payment_id,
                 user_id=user.pk,
                 charge_id=successful_payment.telegram_payment_charge_id,
@@ -1380,7 +1455,9 @@ TXID یک رشته طولانی از حروف و اعداد است که پس ا�
             )
         except WalletOperationError as exc:
             logger.error("Stars payment confirmation failed (%s)", type(exc).__name__)
-            await message.reply("❌ پرداخت با فاکتور شما تطبیق نداشت؛ با پشتیبانی تماس بگیرید.")
+            await message.reply(
+                "❌ پرداخت با فاکتور شما تطبیق نداشت؛ با پشتیبانی تماس بگیرید."
+            )
             return
 
         wallet = await self.get_or_create_wallet(user)
@@ -1463,7 +1540,9 @@ TXID یک رشته طولانی از حروف و اعداد است که پس ا�
                 "Wallet currency does not match the brand": "❌ ارز کیف پول با برند هماهنگ نیست؛ با پشتیبانی تماس بگیرید.",
                 "Wallet is unavailable": "❌ کیف پول شما غیرفعال یا مسدود است.",
             }
-            await message.reply(messages.get(str(exc), "❌ کد تخفیف قابل استفاده نیست."))
+            await message.reply(
+                messages.get(str(exc), "❌ کد تخفیف قابل استفاده نیست.")
+            )
             return
 
         await self.update_user_state(user, BotState.StateType.MAIN_MENU)
@@ -1562,7 +1641,7 @@ TXID یک رشته طولانی از حروف و اعداد است که پس ا�
         wallet = await self.get_or_create_wallet(user)
         try:
             amount = Decimal(str(amount))
-        except (InvalidOperation, TypeError, ValueError):
+        except InvalidOperation, TypeError, ValueError:
             return False
         return (
             amount.is_finite()
@@ -1680,6 +1759,7 @@ TXID یک رشته طولانی از حروف و اعداد است که پس ا�
 
     def _format_persian_date(self, dt) -> str:
         from utils.jalali import jalali_date
+
         return jalali_date(dt, time=True)
 
     def _truncate_text(self, text: str, max_length: int) -> str:

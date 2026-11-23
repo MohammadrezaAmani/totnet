@@ -25,7 +25,8 @@ def warning_cycle(subscription):
     metadata = (remote.metadata or {}) if remote else {}
     remote_expiry = (
         str(metadata.get("expire_date") or "").strip()
-        if subscription.vpn_provider.provider_type == "connectix" else ""
+        if subscription.vpn_provider.provider_type == "connectix"
+        else ""
     )
     if remote_expiry:
         anchor = f"remote:{remote_expiry}"
@@ -45,9 +46,17 @@ def warning_key(subscription):
 
 def _remote_days_left(subscription, *, now):
     remote = getattr(subscription, "remote_account", None)
-    if not remote or not remote.last_synced_at or remote.last_synced_at < now - timedelta(minutes=30):
+    if (
+        not remote
+        or not remote.last_synced_at
+        or remote.last_synced_at < now - timedelta(minutes=30)
+    ):
         return None
-    raw = str((remote.metadata or {}).get("remains_days") or "").translate(_FARSI_DIGITS).strip()
+    raw = (
+        str((remote.metadata or {}).get("remains_days") or "")
+        .translate(_FARSI_DIGITS)
+        .strip()
+    )
     match = re.fullmatch(r"(\d+(?:\.\d+)?)\s*(?:days?|روز)?", raw, flags=re.IGNORECASE)
     if not match:
         return None
@@ -68,25 +77,35 @@ def warning_reason(subscription, *, now=None):
 
     remote_days = (
         _remote_days_left(subscription, now=now)
-        if subscription.vpn_provider.provider_type == "connectix" else None
+        if subscription.vpn_provider.provider_type == "connectix"
+        else None
     )
     # Provider-reported remaining days take precedence over a stale local
     # expiry timestamp after an upstream renewal.
     if remote_days is not None and remote_days <= 0:
         return None
-    if remote_days is None and subscription.expires_at and subscription.expires_at <= now:
+    if (
+        remote_days is None
+        and subscription.expires_at
+        and subscription.expires_at <= now
+    ):
         return None
     if remote_days is not None:
         days_left = remote_days
     elif subscription.expires_at:
-        days_left = Decimal(str((subscription.expires_at - now).total_seconds())) / Decimal(86400)
+        days_left = Decimal(
+            str((subscription.expires_at - now).total_seconds())
+        ) / Decimal(86400)
     else:
         days_left = None
     if days_left is not None and Decimal(0) < days_left <= REMINDER_DAYS:
         # Avoid telling a subscriber there are six days remaining when the
         # scheduler first sees an account whose expiry is much nearer.
         days_rounded = max(1, math.ceil(days_left))
-        return "time", f"⏰ از تایم اشتراک شما {str(days_rounded).translate(str.maketrans('0123456789', '۰۱۲۳۴۵۶۷۸۹'))} روز مانده است!"
+        return (
+            "time",
+            f"⏰ از تایم اشتراک شما {str(days_rounded).translate(str.maketrans('0123456789', '۰۱۲۳۴۵۶۷۸۹'))} روز مانده است!",
+        )
 
     limit = subscription.traffic_limit_gb
     if limit is None or limit <= 0:
@@ -133,7 +152,13 @@ def scan_subscription_warnings(*, limit=500, now=None):
         kind, first_line = reason
         key = warning_key(subscription)
         buttons = [
-            [{"text": "👥 معرفی دوستان", "callback_data": "referral_system", "style": "success"}],
+            [
+                {
+                    "text": "👥 معرفی دوستان",
+                    "callback_data": "referral_system",
+                    "style": "success",
+                }
+            ],
             [{"text": "🎯 نحوه کسب امتیاز", "callback_data": "how_to_earn"}],
         ]
         if _queue_once(
@@ -141,8 +166,10 @@ def scan_subscription_warnings(*, limit=500, now=None):
             brand_id=subscription.brand_id,
             notification_type=GamificationNotification.NotificationType.SUBSCRIPTION_LOW,
             dedupe_key=key,
-            text=(first_line + "\n\nهمین الان با معرفی فقط چند نفر در این سیستم "
-                  "برای همیشه بدون هزینه اشتراک دریافت کنید!"),
+            text=(
+                first_line + "\n\nهمین الان با معرفی فقط چند نفر در این سیستم "
+                "برای همیشه بدون هزینه اشتراک دریافت کنید!"
+            ),
             buttons_data=buttons,
             metadata={
                 "event": "subscription_low",

@@ -9,19 +9,18 @@ from datetime import date
 from html import escape
 
 import jdatetime
-from asgiref.sync import sync_to_async
-
 from aiogram import types
+from asgiref.sync import sync_to_async
 from django.db.models import Q
 from django.utils import timezone
 
 from apps.accounts.models import UserProfile
 from apps.bot.models import BotState
+from apps.referrals.selectors import pill_progress, reward_summary
 from apps.subscriptions.models import Subscription, SubscriptionClaim
-from apps.referrals.selectors import reward_summary, pill_progress
+from utils.phone import is_valid_iranian_phone, normalize_iranian_phone
 
 from .base import BaseHandler
-from utils.phone import normalize_iranian_phone, is_valid_iranian_phone
 
 logger = logging.getLogger(__name__)
 
@@ -93,6 +92,7 @@ class ProfileHandler(BaseHandler):
         )
 
         from utils.jalali import jalali_date
+
         acceptance_date = jalali_date(user.created_at)
         text = f"""👤 <b>پروفایل من</b>
 ━━━━━━━━━━━━━━━━━━
@@ -122,10 +122,14 @@ class ProfileHandler(BaseHandler):
         ━━━━━━━━━━━━━━━━━━
         """
 
-
         keyboard = self.create_keyboard(
             [
-                [{"text": "🎁 تکمیل امتیازی پروفایل", "callback_data": "complete_profile"}],
+                [
+                    {
+                        "text": "🎁 تکمیل امتیازی پروفایل",
+                        "callback_data": "complete_profile",
+                    }
+                ],
                 [{"text": "✏️ ویرایش پروفایل", "callback_data": "edit_profile"}],
                 [
                     {"text": "📱 اشتراک‌های من", "callback_data": "my_subscriptions"},
@@ -153,21 +157,28 @@ class ProfileHandler(BaseHandler):
 کدام بخش را می‌خواهید تغییر دهید یا تکمیل کنید؟
         """
 
-        keyboard = self.create_keyboard([
-            [{"text": "🎁 تکمیل پروفایل و دریافت قرص", "callback_data": "complete_profile"}],
+        keyboard = self.create_keyboard(
             [
-                {"text": "🎂 تاریخ تولد", "callback_data": "edit_birth_date"},
-                {"text": "👨‍💼 نام کامل", "callback_data": "edit_full_name"},
-            ],
-            [
-                {"text": "📱 شماره تلفن", "callback_data": "edit_phone"},
-                {"text": "📍 استان محل زندگی", "callback_data": "edit_locations"},
-            ],
-            [
-                {"text": "📱 دستگاه‌ها", "callback_data": "edit_device"},
-            ],
-            [{"text": "🔙 بازگشت", "callback_data": "my_profile"}],
-        ])
+                [
+                    {
+                        "text": "🎁 تکمیل پروفایل و دریافت قرص",
+                        "callback_data": "complete_profile",
+                    }
+                ],
+                [
+                    {"text": "🎂 تاریخ تولد", "callback_data": "edit_birth_date"},
+                    {"text": "👨‍💼 نام کامل", "callback_data": "edit_full_name"},
+                ],
+                [
+                    {"text": "📱 شماره تلفن", "callback_data": "edit_phone"},
+                    {"text": "📍 استان محل زندگی", "callback_data": "edit_locations"},
+                ],
+                [
+                    {"text": "📱 دستگاه‌ها", "callback_data": "edit_device"},
+                ],
+                [{"text": "🔙 بازگشت", "callback_data": "my_profile"}],
+            ]
+        )
 
         await self._render(callback, text, keyboard)
         await callback.answer()
@@ -302,7 +313,7 @@ class ProfileHandler(BaseHandler):
                 if born > timezone.localdate() or born.year < 1900:
                     raise ValueError()
                 user.birth_date = born
-            except (ValueError, OverflowError):
+            except ValueError, OverflowError:
                 error = "تاریخ تولد معتبر نیست؛ آن را به شکل سال/ماه/روز وارد کنید."
         elif field == "phone":
             phone = normalize_iranian_phone(value)
@@ -329,9 +340,7 @@ class ProfileHandler(BaseHandler):
             )
             return
         if profile:
-            await profile.asave(
-                update_fields=["living_location", "updated_at"]
-            )
+            await profile.asave(update_fields=["living_location", "updated_at"])
         else:
             field_name = {"phone": "phone_number"}.get(field, field)
             await user.asave(update_fields=[field_name, "updated_at"])
@@ -360,7 +369,11 @@ class ProfileHandler(BaseHandler):
         )
         await self.clear_previous_keyboard(message.chat.id, user)
         await self.update_user_state(user, BotState.StateType.MAIN_MENU)
-        text = _profile_pill_message(remaining) if remaining is not None else "✅ پروفایل شما ذخیره شد."
+        text = (
+            _profile_pill_message(remaining)
+            if remaining is not None
+            else "✅ پروفایل شما ذخیره شد."
+        )
         await self.send_message_with_keyboard(
             message.chat.id,
             text,

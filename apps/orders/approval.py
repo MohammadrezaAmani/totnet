@@ -12,20 +12,29 @@ class ReceiptReviewError(ValueError):
 
 
 @transaction.atomic
-def review_direct_deposit(*, payment_id: int, brand_id: int, reviewer_id: int,
-                          approve: bool) -> Payment:
-    payment = Payment.objects.select_for_update().filter(
-        pk=payment_id, brand_id=brand_id,
-    ).first()
+def review_direct_deposit(
+    *, payment_id: int, brand_id: int, reviewer_id: int, approve: bool
+) -> Payment:
+    payment = (
+        Payment.objects.select_for_update()
+        .filter(
+            pk=payment_id,
+            brand_id=brand_id,
+        )
+        .first()
+    )
     if not payment or payment.status not in {
-        Payment.PaymentStatus.PENDING, Payment.PaymentStatus.AWAITING_CONFIRMATION,
+        Payment.PaymentStatus.PENDING,
+        Payment.PaymentStatus.AWAITING_CONFIRMATION,
     }:
         raise ReceiptReviewError("این پرداخت قابل بررسی نیست.")
     if payment.order_id:
         raise ReceiptReviewError("این رسید مربوط به سفارش است.")
     is_challenge = UserChallenge.objects.filter(
-        entry_payment_id=payment_id, user_id=payment.user_id,
-        brand_id=payment.brand_id, status=UserChallenge.Status.AWAITING_FUNDS,
+        entry_payment_id=payment_id,
+        user_id=payment.user_id,
+        brand_id=payment.brand_id,
+        status=UserChallenge.Status.AWAITING_FUNDS,
     ).exists()
     if not is_challenge and not payment.wallet_id:
         raise ReceiptReviewError("نوع پرداخت معتبر نیست.")

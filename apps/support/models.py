@@ -102,12 +102,16 @@ class SupportTicket(models.Model):
 
     subject = models.CharField(max_length=255)
     device_type = models.CharField(
-        max_length=32, blank=True, choices=[
+        max_length=32,
+        blank=True,
+        choices=[
             ("android_samsung", "اندروید سامسونگ"),
             ("android_other", "شیائومی و سایر"),
-            ("iphone", "آیفون"), ("windows", "ویندوز"),
-            ("macos", "مکینتاش"), ("linux", "لینوکس"),
-        ]
+            ("iphone", "آیفون"),
+            ("windows", "ویندوز"),
+            ("macos", "مکینتاش"),
+            ("linux", "لینوکس"),
+        ],
     )
     description = models.TextField()
     status = models.CharField(
@@ -182,7 +186,7 @@ class SupportTicket(models.Model):
             date_str = timezone.now().strftime("%Y%m%d")
             random_part = str(random.randint(10000, 99999))
             self.ticket_number = f"TKT-{date_str}-{random_part}"
-        
+
         if not self.sla_response_due and self.category:
             self.created_at = self.created_at or timezone.now()
             self.sla_response_due = self.created_at + timedelta(
@@ -338,16 +342,33 @@ class UsefulContent(models.Model):
     description = models.TextField(blank=True)
     content = models.TextField(blank=True)
     download_url = models.URLField(max_length=1000, blank=True)
-    app_family = models.CharField(max_length=24, blank=True, choices=[
-        ("connectix", "Connectix"), ("v2rayng", "v2rayNG"), ("happ", "Happ"),
-    ])
-    platform = models.CharField(max_length=32, blank=True, choices=[
-        ("iphone", "iPhone"), ("android", "Android"),
-        ("windows", "Windows"), ("macos", "macOS"), ("linux", "Linux"),
-    ])
+    app_family = models.CharField(
+        max_length=24,
+        blank=True,
+        choices=[
+            ("connectix", "Connectix"),
+            ("v2rayng", "v2rayNG"),
+            ("happ", "Happ"),
+        ],
+    )
+    platform = models.CharField(
+        max_length=32,
+        blank=True,
+        choices=[
+            ("iphone", "iPhone"),
+            ("android", "Android"),
+            ("windows", "Windows"),
+            ("macos", "macOS"),
+            ("linux", "Linux"),
+        ],
+    )
     variant = models.CharField(max_length=32, blank=True)
     installer_url = models.URLField(max_length=1000, blank=True)
-    telegram_file_id = models.CharField(max_length=255, blank=True, help_text="Telegram file_id for installers already uploaded to this bot, including files over 50 MB.")
+    telegram_file_id = models.CharField(
+        max_length=255,
+        blank=True,
+        help_text="Telegram file_id for installers already uploaded to this bot, including files over 50 MB.",
+    )
     file = models.FileField(upload_to="useful_content/", null=True, blank=True)
     display_order = models.PositiveIntegerField(default=0)
     is_active = models.BooleanField(default=True)
@@ -358,7 +379,10 @@ class UsefulContent(models.Model):
         db_table = "useful_content"
         ordering = ["category", "display_order", "title"]
         indexes = [
-            models.Index(fields=["brand", "category", "is_active"], name="useful_content_brand_cat_idx"),
+            models.Index(
+                fields=["brand", "category", "is_active"],
+                name="useful_content_brand_cat_idx",
+            ),
         ]
 
     def __str__(self):
@@ -547,11 +571,17 @@ class SupportAutomation(models.Model):
 class UsefulContentMessage(models.Model):
     """An ordered Telegram message belonging to a brand-scoped lesson."""
 
-    lesson = models.ForeignKey(UsefulContent, on_delete=models.CASCADE, related_name="messages")
+    lesson = models.ForeignKey(
+        UsefulContent, on_delete=models.CASCADE, related_name="messages"
+    )
     position = models.PositiveIntegerField()
     payload = models.JSONField()
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ["position", "pk"]
-        constraints = [models.UniqueConstraint(fields=["lesson", "position"], name="academy_message_position_uniq")]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["lesson", "position"], name="academy_message_position_uniq"
+            )
+        ]

@@ -3,6 +3,7 @@ Admin configuration for broadcasts app
 """
 
 from django.contrib import admin
+
 from apps.accounts.admin_delete import ForceDeleteAdminMixin
 
 from .models import (

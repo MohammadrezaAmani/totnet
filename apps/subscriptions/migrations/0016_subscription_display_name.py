@@ -8,6 +8,11 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name="subscription",
             name="display_name",
-            field=models.CharField(blank=True, help_text="فقط نام نمایشی ربات؛ شناسه اتصال در سرویس‌دهنده تغییر نمی‌کند.", max_length=40, verbose_name="نام دلخواه اشتراک"),
+            field=models.CharField(
+                blank=True,
+                help_text="فقط نام نمایشی ربات؛ شناسه اتصال در سرویس‌دهنده تغییر نمی‌کند.",
+                max_length=40,
+                verbose_name="نام دلخواه اشتراک",
+            ),
         ),
     ]

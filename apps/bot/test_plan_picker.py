@@ -1,7 +1,5 @@
 """Regression coverage for the user-first and duration-first purchase selector."""
 
-from decimal import Decimal
-
 from aiogram import Bot, Dispatcher
 from asgiref.sync import async_to_sync
 from django.core.cache import cache
@@ -29,11 +27,15 @@ class PlanPickerTests(TestCase):
     def setUp(self):
         cache.clear()
         self.brand = Brand.objects.create(
-            name="Picker", slug="picker", bot_token="test-token",
+            name="Picker",
+            slug="picker",
+            bot_token="test-token",
             contact_email="test@example.invalid",
         )
         self.user = User.objects.create_user(
-            username="picker-user", telegram_id=1, brand=self.brand,
+            username="picker-user",
+            telegram_id=1,
+            brand=self.brand,
         )
         self.session = test_registration.RecordingSession()
         self.bot = Bot("999:synthetic-token", session=self.session)
@@ -44,18 +46,24 @@ class PlanPickerTests(TestCase):
         }
         self.dp = Dispatcher()
         async_to_sync(MultiBrandDispatcher().setup_brand_routes)(
-            self.dp, self.brand, self.handlers,
+            self.dp,
+            self.brand,
+            self.handlers,
         )
         self.counter = 0
 
     def plan(self, volume=20, users=1, months=1, category="normal", price=100):
         self.counter += 1
         return SubscriptionPlan.objects.create(
-            brand=self.brand, name=f"Plan {self.counter}",
+            brand=self.brand,
+            name=f"Plan {self.counter}",
             service_category=category,
             plan_type="hybrid" if volume is not None else "unlimited",
-            traffic_limit_gb=volume, max_users=users,
-            duration_value=months, duration_unit="months", price=price,
+            traffic_limit_gb=volume,
+            max_users=users,
+            duration_value=months,
+            duration_unit="months",
+            price=price,
         )
 
     def picker(self):
@@ -65,7 +73,9 @@ class PlanPickerTests(TestCase):
         self.feed(callback=f"pf:{self.picker()['token']}:{action}:{value}", user_id=1)
 
     def buttons(self):
-        screen = next(m for m in reversed(self.session.calls) if hasattr(m, "text") and m.text)
+        screen = next(
+            m for m in reversed(self.session.calls) if hasattr(m, "text") and m.text
+        )
         return [b for row in screen.reply_markup.inline_keyboard for b in row]
 
     def open_service(self, category="normal"):
@@ -83,11 +93,20 @@ class PlanPickerTests(TestCase):
         self.click("duration", "m2")
         self.click("users", "2")
         self.assertEqual(self.picker()["stage"], "ranges")
-        self.assertEqual([b.callback_data.endswith(":range:b") for b in self.buttons()].count(True), 1)
+        self.assertEqual(
+            [b.callback_data.endswith(":range:b") for b in self.buttons()].count(True),
+            1,
+        )
         self.click("range", "b")
         self.assertEqual(self.picker()["stage"], "results")
-        self.assertEqual([b.callback_data for b in self.buttons() if b.callback_data.startswith("select_plan_")],
-                         [f"select_plan_{chosen.pk}"])
+        self.assertEqual(
+            [
+                b.callback_data
+                for b in self.buttons()
+                if b.callback_data.startswith("select_plan_")
+            ],
+            [f"select_plan_{chosen.pk}"],
+        )
         self.click("back")
         self.assertEqual(self.picker()["stage"], "ranges")
         self.click("back")
@@ -100,14 +119,19 @@ class PlanPickerTests(TestCase):
         third = self.plan(60, category="royal", months=3)
         self.open_service("royal")
         for duration, users, expected, bucket in (
-            ("m1", "1", first, "a"), ("m2", "1", second, "b"),
+            ("m1", "1", first, "a"),
+            ("m2", "1", second, "b"),
             ("m3", "1", third, "c"),
         ):
             self.click("duration", duration)
             self.click("users", users)
             self.assertEqual(self.picker()["stage"], "ranges")
             self.click("range", bucket)
-            selected = [b.callback_data for b in self.buttons() if b.callback_data.startswith("select_plan_")]
+            selected = [
+                b.callback_data
+                for b in self.buttons()
+                if b.callback_data.startswith("select_plan_")
+            ]
             self.assertEqual(selected, [f"select_plan_{expected.pk}"])
             self.click("back")
             self.click("back")
@@ -123,15 +147,27 @@ class PlanPickerTests(TestCase):
         self.assertTrue(any("حجمی" in name for name in labels))
         self.assertTrue(any("نامحدود" in name for name in labels))
         self.click("type", "volume")
-        selected = [b for b in self.buttons() if b.callback_data.startswith("select_plan_")]
-        self.assertEqual([b.callback_data for b in selected], [f"select_plan_{volume.pk}"])
+        selected = [
+            b for b in self.buttons() if b.callback_data.startswith("select_plan_")
+        ]
+        self.assertEqual(
+            [b.callback_data for b in selected], [f"select_plan_{volume.pk}"]
+        )
         self.assertNotIn("کاربر", selected[0].text)
         self.click("back")
         self.click("type", "unlimited")
-        selected = [b.callback_data for b in self.buttons() if b.callback_data.startswith("select_plan_")]
+        selected = [
+            b.callback_data
+            for b in self.buttons()
+            if b.callback_data.startswith("select_plan_")
+        ]
         self.assertIn(f"select_plan_{unlimited.pk}", selected)
         self.click("allusers", "4")
-        selected = [b.callback_data for b in self.buttons() if b.callback_data.startswith("select_plan_")]
+        selected = [
+            b.callback_data
+            for b in self.buttons()
+            if b.callback_data.startswith("select_plan_")
+        ]
         self.assertEqual(selected, [f"select_plan_{other.pk}"])
 
     def test_stale_filter_does_not_reset_active_session(self):
@@ -158,8 +194,11 @@ class PlanPickerTests(TestCase):
         handler = self.handlers["purchase"]
         plans = async_to_sync(handler._picker_catalog)(self.picker())
         filtered = handler._filtered(plans, self.picker())
-        matches = [p.pk for key, _ in handler._volume_ranges(self.picker(), filtered)
-                   for p in handler._range_plans(filtered, {**self.picker(), "range": key})]
+        matches = [
+            p.pk
+            for key, _ in handler._volume_ranges(self.picker(), filtered)
+            for p in handler._range_plans(filtered, {**self.picker(), "range": key})
+        ]
         self.assertEqual(sorted(matches), sorted(p.pk for p in filtered))
         self.assertEqual(Order.objects.count(), 0)
 
@@ -172,8 +211,14 @@ class PlanPickerTests(TestCase):
         self.click("duration", "m1")
         self.click("users", "1")
         self.click("range", "c")  # Highest existing bucket: no 100GB plan.
-        visible = [b.callback_data for b in self.buttons() if b.callback_data.startswith("select_plan_")]
-        self.assertEqual(visible, [f"select_plan_{one_month.pk}", f"select_plan_{unlimited.pk}"])
+        visible = [
+            b.callback_data
+            for b in self.buttons()
+            if b.callback_data.startswith("select_plan_")
+        ]
+        self.assertEqual(
+            visible, [f"select_plan_{one_month.pk}", f"select_plan_{unlimited.pk}"]
+        )
         self.assertNotIn(f"select_plan_{other_users.pk}", visible)
         self.assertNotIn(f"select_plan_{other_duration.pk}", visible)
 
@@ -190,16 +235,34 @@ class PlanPickerTests(TestCase):
         self.click("duration", "m1")
         self.click("users", "1")
         self.click("range", "a")
-        self.assertEqual([b.callback_data for b in self.buttons() if b.callback_data.startswith("select_plan_")],
-                         [f"select_plan_{first.pk}"])
+        self.assertEqual(
+            [
+                b.callback_data
+                for b in self.buttons()
+                if b.callback_data.startswith("select_plan_")
+            ],
+            [f"select_plan_{first.pk}"],
+        )
         self.click("back")
         self.click("range", "b")
-        self.assertEqual([b.callback_data for b in self.buttons() if b.callback_data.startswith("select_plan_")],
-                         [f"select_plan_{second.pk}"])
+        self.assertEqual(
+            [
+                b.callback_data
+                for b in self.buttons()
+                if b.callback_data.startswith("select_plan_")
+            ],
+            [f"select_plan_{second.pk}"],
+        )
         self.click("all")
         self.click("type", "volume")
-        self.assertEqual([b.callback_data for b in self.buttons() if b.callback_data.startswith("select_plan_")],
-                         [f"select_plan_{second.pk}", f"select_plan_{first.pk}"])
+        self.assertEqual(
+            [
+                b.callback_data
+                for b in self.buttons()
+                if b.callback_data.startswith("select_plan_")
+            ],
+            [f"select_plan_{second.pk}", f"select_plan_{first.pk}"],
+        )
 
     @override_settings(TEMP_DISABLE_2_3_MONTH_PLANS=True)
     def test_royal_two_month_enabled_and_normal_three_month_blocked(self):
@@ -207,14 +270,18 @@ class PlanPickerTests(TestCase):
         normal_three = self.plan(volume=30, months=3, category="normal")
         royal_two = self.plan(volume=40, months=2, category="royal")
         self.open_service()
-        self.assertTrue(any("۲" in b.text and "🔴" not in b.text for b in self.buttons()))
+        self.assertTrue(
+            any("۲" in b.text and "🔴" not in b.text for b in self.buttons())
+        )
         self.assertFalse(any("۳ ماه" in b.text for b in self.buttons()))
         self.click("duration", "m2")
         self.click("users", "1")
         self.assertEqual(self.picker()["stage"], "ranges")
         self.feed(callback="purchase_subscription", user_id=1)
         self.feed(callback="purchase_category_royal", user_id=1)
-        self.assertTrue(any("🔴" not in b.text and "۲" in b.text for b in self.buttons()))
+        self.assertTrue(
+            any("🔴" not in b.text and "۲" in b.text for b in self.buttons())
+        )
         self.feed(callback=f"select_plan_{royal_two.pk}", user_id=1)
         self.assertEqual(Order.objects.count(), 0)
         self.feed(callback=f"purchase_plan_{normal_three.pk}", user_id=1)
@@ -236,10 +303,15 @@ class PlanPickerTests(TestCase):
 
     def test_admin_deactivation_invalidates_cached_catalog_after_commit(self):
         from apps.subscriptions.catalog import get_cached_plans
+
         plan = self.plan(volume=20)
         refresh_plan_catalog(self.brand.pk)
-        self.assertIn(plan.pk, [p.pk for p in async_to_sync(get_cached_plans)(self.brand.pk)])
+        self.assertIn(
+            plan.pk, [p.pk for p in async_to_sync(get_cached_plans)(self.brand.pk)]
+        )
         plan.is_active = False
         with self.captureOnCommitCallbacks(execute=True):
             plan.save(update_fields=("is_active", "updated_at"))
-        self.assertNotIn(plan.pk, [p.pk for p in async_to_sync(get_cached_plans)(self.brand.pk)])
+        self.assertNotIn(
+            plan.pk, [p.pk for p in async_to_sync(get_cached_plans)(self.brand.pk)]
+        )

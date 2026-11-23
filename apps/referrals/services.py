@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import timedelta
-from decimal import Decimal, InvalidOperation, ROUND_DOWN, ROUND_HALF_UP, localcontext
+from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal, InvalidOperation, localcontext
 
 from django.db import IntegrityError, transaction
 from django.db.models import F, Q, Sum
@@ -19,6 +19,7 @@ from apps.subscriptions.models import Subscription, SubscriptionPlan
 from apps.vpn_providers.models import VPNProvider
 
 from .models import (
+    Achievement,
     Referral,
     ReferralClick,
     ReferralLink,
@@ -29,7 +30,6 @@ from .models import (
     RewardPointLedger,
     RewardRedemption,
     RewardService,
-    Achievement,
     UserAchievement,
 )
 
@@ -75,7 +75,9 @@ def resolve_referral_link(*, code: str, brand_id: int) -> ReferralLink | None:
     link = ReferralLink.objects.filter(code=code).first()
     if link is not None:
         return link if link.brand_id == brand_id and link.is_active else None
-    owner = User.objects.filter(brand_id=brand_id, referral_code=code, is_active=True).first()
+    owner = User.objects.filter(
+        brand_id=brand_id, referral_code=code, is_active=True
+    ).first()
     if owner is None:
         return None
     try:
@@ -86,11 +88,21 @@ def resolve_referral_link(*, code: str, brand_id: int) -> ReferralLink | None:
             )
     except IntegrityError:
         link = ReferralLink.objects.filter(code=code).first()
-    return link if link is not None and link.brand_id == brand_id and link.is_active else None
+    return (
+        link
+        if link is not None and link.brand_id == brand_id and link.is_active
+        else None
+    )
 
 
 @transaction.atomic
-def track_referral_click(*, code: str, brand_id: int, visitor_id: int | None = None, is_registration: bool = False) -> bool:
+def track_referral_click(
+    *,
+    code: str,
+    brand_id: int,
+    visitor_id: int | None = None,
+    is_registration: bool = False,
+) -> bool:
     """Count one branded bot start per visitor without granting attribution."""
     link = ReferralLink.objects.filter(
         code=code, brand_id=brand_id, is_active=True
@@ -101,7 +113,8 @@ def track_referral_click(*, code: str, brand_id: int, visitor_id: int | None = N
         if not User.objects.filter(pk=visitor_id, brand_id=brand_id).exists():
             return False
         visit, created = ReferralClick.objects.get_or_create(
-            link=link, visitor_id=visitor_id,
+            link=link,
+            visitor_id=visitor_id,
             defaults={"brand_id": brand_id, "is_registration": is_registration},
         )
         if not created:
@@ -112,23 +125,37 @@ def track_referral_click(*, code: str, brand_id: int, visitor_id: int | None = N
     return bool(updated)
 
 
-def _queue_referrer_join_safely(*, referrer_id: int, referee_id: int, brand_id: int) -> bool:
+def _queue_referrer_join_safely(
+    *, referrer_id: int, referee_id: int, brand_id: int
+) -> bool:
     """Notify only the inviter, idempotently, with independently retried delivery."""
     import logging
+
     from .tasks import _queue_once
+
     try:
-        inviter = User.objects.filter(pk=referrer_id, brand_id=brand_id, is_active=True).first()
-        return bool(inviter and _queue_once(
-            user=inviter, brand_id=brand_id, notification_type="custom",
-            dedupe_key=f"referral-joined:{brand_id}:{referee_id}",
-            text=("👥 یک نفر با لینک معرفی شما وارد ربات شد.\n"
-                  "در صورت خرید معتبر، امتیاز معرفی طبق قوانین محاسبه می‌شود."),
-            metadata={"event": "referral_joined", "referee_id": referee_id},
-        ))
+        inviter = User.objects.filter(
+            pk=referrer_id, brand_id=brand_id, is_active=True
+        ).first()
+        return bool(
+            inviter
+            and _queue_once(
+                user=inviter,
+                brand_id=brand_id,
+                notification_type="custom",
+                dedupe_key=f"referral-joined:{brand_id}:{referee_id}",
+                text=(
+                    "👥 یک نفر با لینک معرفی شما وارد ربات شد.\n"
+                    "در صورت خرید معتبر، امتیاز معرفی طبق قوانین محاسبه می‌شود."
+                ),
+                metadata={"event": "referral_joined", "referee_id": referee_id},
+            )
+        )
     except Exception:
         logging.getLogger(__name__).exception(
             "Could not queue referral join notice for brand=%s referee=%s",
-            brand_id, referee_id,
+            brand_id,
+            referee_id,
         )
         return False
 
@@ -193,8 +220,11 @@ def attribute_referral(*, user_id: int, brand_id: int, code: str) -> bool:
     # Notification errors must never roll back attribution. Beat recovers
     # missed announcements using the immutable Referral row.
     transaction.on_commit(
-        lambda ref_id=referral_link.user_id, referee_id=user.pk, b=brand_id:
-            _queue_referrer_join_safely(referrer_id=ref_id, referee_id=referee_id, brand_id=b)
+        lambda ref_id=referral_link.user_id, referee_id=user.pk, b=brand_id: (
+            _queue_referrer_join_safely(
+                referrer_id=ref_id, referee_id=referee_id, brand_id=b
+            )
+        )
     )
     return True
 
@@ -217,7 +247,9 @@ def validate_reward_service_configuration(service: RewardService) -> Decimal:
     if service.free_points <= 0:
         raise RewardConfigurationError("Free point threshold must be positive")
     if not service.box_capacities.exists():
-        raise RewardConfigurationError("Reference service must have point-box capacities")
+        raise RewardConfigurationError(
+            "Reference service must have point-box capacities"
+        )
     return _service_value(service)
 
 
@@ -317,14 +349,23 @@ def _locked_reward_account(*, user_id: int, brand_id: int) -> RewardAccount:
 
 
 def _credit_wallet_once(
-    *, user_id: int, brand_id: int, amount: Decimal, idempotency_key: str, description: str
+    *,
+    user_id: int,
+    brand_id: int,
+    amount: Decimal,
+    idempotency_key: str,
+    description: str,
 ) -> WalletTransaction:
     if amount <= 0:
         raise ValueError("Wallet credit must be positive")
     wallet, _ = Wallet.objects.get_or_create(
         user_id=user_id,
         brand_id=brand_id,
-        defaults={"currency": Brand.objects.values_list("currency", flat=True).get(pk=brand_id)},
+        defaults={
+            "currency": Brand.objects.values_list("currency", flat=True).get(
+                pk=brand_id
+            )
+        },
     )
     return credit_wallet(
         wallet_id=wallet.pk,
@@ -357,7 +398,9 @@ def _achievement_metrics(*, user_id: int, brand_id: int) -> dict[str, Decimal]:
             Order.OrderStatus.COMPLETED,
         ),
     )
-    total_spent = paid_orders.aggregate(total=Sum("final_price"))["total"] or Decimal("0")
+    total_spent = paid_orders.aggregate(total=Sum("final_price"))["total"] or Decimal(
+        "0"
+    )
     account = RewardAccount.objects.filter(user_id=user_id, brand_id=brand_id).first()
     deposits = WalletTransaction.objects.filter(
         wallet__user_id=user_id,
@@ -366,14 +409,16 @@ def _achievement_metrics(*, user_id: int, brand_id: int) -> dict[str, Decimal]:
         amount__gt=0,
     ).aggregate(total=Sum("amount"))["total"] or Decimal("0")
     return {
-        "referrals": Decimal(Referral.objects.filter(
-            referrer_id=user_id, brand_id=brand_id
-        ).count()),
-        "conversions": Decimal(Referral.objects.filter(
-            referrer_id=user_id,
-            brand_id=brand_id,
-            status=Referral.ReferralStatus.REWARDED,
-        ).count()),
+        "referrals": Decimal(
+            Referral.objects.filter(referrer_id=user_id, brand_id=brand_id).count()
+        ),
+        "conversions": Decimal(
+            Referral.objects.filter(
+                referrer_id=user_id,
+                brand_id=brand_id,
+                status=Referral.ReferralStatus.REWARDED,
+            ).count()
+        ),
         "purchases": Decimal(paid_orders.count()),
         "lifetime_points": account.lifetime_points if account else Decimal("0"),
         "total_spent": total_spent,
@@ -397,11 +442,12 @@ def refresh_user_achievements(*, user_id: int, brand_id: int) -> list[UserAchiev
         if valid:
             try:
                 targets = {
-                    key: Decimal(str(value))
-                    for key, value in requirements.items()
+                    key: Decimal(str(value)) for key, value in requirements.items()
                 }
-                valid = all(value > 0 and value.is_finite() for value in targets.values())
-            except (InvalidOperation, TypeError, ValueError):
+                valid = all(
+                    value > 0 and value.is_finite() for value in targets.values()
+                )
+            except InvalidOperation, TypeError, ValueError:
                 valid = False
         user_achievement, _ = UserAchievement.objects.get_or_create(
             user_id=user_id, achievement=achievement
@@ -410,18 +456,25 @@ def refresh_user_achievements(*, user_id: int, brand_id: int) -> list[UserAchiev
             pk=user_achievement.pk
         )
         if valid:
-            multiplier = user_achievement.claim_count + 1 if achievement.is_repeatable else 1
+            multiplier = (
+                user_achievement.claim_count + 1 if achievement.is_repeatable else 1
+            )
             scaled_targets = {
                 key: target * multiplier for key, target in targets.items()
             }
             progress = min(
                 Decimal("100"),
                 min(
-                    (metrics[key] / target * Decimal("100") for key, target in scaled_targets.items()),
+                    (
+                        metrics[key] / target * Decimal("100")
+                        for key, target in scaled_targets.items()
+                    ),
                     default=Decimal("0"),
                 ),
             ).quantize(Decimal("0.01"))
-            completed = all(metrics[key] >= target for key, target in scaled_targets.items())
+            completed = all(
+                metrics[key] >= target for key, target in scaled_targets.items()
+            )
         if user_achievement.reward_claimed and not achievement.is_repeatable:
             # Preserve the permanent completion record after a claimed badge.
             user_achievement.is_completed = True
@@ -565,7 +618,11 @@ def _rebase_account(
         Decimal("0"),
     )
     incomplete_value = sum(
-        (box.filled * box.point_value_snapshot for box in old_boxes if box.state == RewardPointBox.State.OPEN),
+        (
+            box.filled * box.point_value_snapshot
+            for box in old_boxes
+            if box.state == RewardPointBox.State.OPEN
+        ),
         Decimal("0"),
     )
     completed_points = sum(
@@ -697,9 +754,11 @@ def set_active_reference_service(*, brand_id: int, service_id: int) -> None:
 @transaction.atomic
 def redeem_reward_service(*, user_id: int, brand_id: int, request_key: uuid.UUID):
     """Spend completed points and atomically create a zero-price service order."""
-    existing = RewardRedemption.objects.filter(idempotency_key=request_key).select_related(
-        "order", "account"
-    ).first()
+    existing = (
+        RewardRedemption.objects.filter(idempotency_key=request_key)
+        .select_related("order", "account")
+        .first()
+    )
     if existing:
         if existing.account.user_id != user_id or existing.account.brand_id != brand_id:
             raise RewardRedemptionError("Reward claim does not belong to this account")
@@ -707,10 +766,14 @@ def redeem_reward_service(*, user_id: int, brand_id: int, request_key: uuid.UUID
 
     account = _locked_reward_account(user_id=user_id, brand_id=brand_id)
     if account.redemption_nonce != request_key:
-        existing = RewardRedemption.objects.filter(
-            idempotency_key=request_key,
-            account_id=account.pk,
-        ).select_related("order").first()
+        existing = (
+            RewardRedemption.objects.filter(
+                idempotency_key=request_key,
+                account_id=account.pk,
+            )
+            .select_related("order")
+            .first()
+        )
         if existing:
             return existing.order, True
         raise RewardRedemptionError("This reward button has already been used")
@@ -807,7 +870,9 @@ def redeem_reward_service(*, user_id: int, brand_id: int, request_key: uuid.UUID
         point_value_snapshot=_service_value(service),
         idempotency_key=f"reward-redemption:{redemption.pk}",
     )
-    transaction.on_commit(lambda order_id=order.pk: _enqueue_order_provisioning(order_id))
+    transaction.on_commit(
+        lambda order_id=order.pk: _enqueue_order_provisioning(order_id)
+    )
     return order, False
 
 
@@ -816,11 +881,15 @@ def _spend_completed_points(
 ) -> None:
     """Mark the exact completed-box value consumed by a redemption."""
     remaining = points
-    boxes = RewardPointBox.objects.select_for_update().filter(
-        account=account,
-        service=service,
-        state=RewardPointBox.State.COMPLETE,
-    ).order_by("cycle", "sequence")
+    boxes = (
+        RewardPointBox.objects.select_for_update()
+        .filter(
+            account=account,
+            service=service,
+            state=RewardPointBox.State.COMPLETE,
+        )
+        .order_by("cycle", "sequence")
+    )
     for box in boxes:
         available = box.capacity - box.spent_points
         spent = min(remaining, available)
@@ -832,7 +901,9 @@ def _spend_completed_points(
         if remaining == 0:
             break
     if remaining > 0:
-        raise RewardRedemptionError("Completed reward boxes do not match the liquid balance")
+        raise RewardRedemptionError(
+            "Completed reward boxes do not match the liquid balance"
+        )
 
 
 def _enqueue_order_provisioning(order_id: int) -> None:
@@ -862,7 +933,12 @@ def _qualified_referral_levels(
         brand_id=brand_id,
         status=Referral.ReferralStatus.REWARDED,
     ).count()
-    clicks = ReferralLink.objects.filter(user_id=user_id, brand_id=brand_id).aggregate(total=Sum("click_count"))["total"] or 0
+    clicks = (
+        ReferralLink.objects.filter(user_id=user_id, brand_id=brand_id).aggregate(
+            total=Sum("click_count")
+        )["total"]
+        or 0
+    )
     conversion_rate = Decimal(conversions * 100) / Decimal(max(clicks, 1))
     program = ReferralProgram.objects.filter(
         brand_id=brand_id, is_active=True, enable_level_rewards=True
@@ -888,8 +964,10 @@ def award_level_one_referral_for_payment(*, payment_id: str) -> Decimal:
     referrals, its configured challenge percentage is used instead and those
     values are settled only when the challenge succeeds.
     """
-    payment = Payment.objects.select_for_update(of=("self",)).select_related("order").get(
-        payment_id=payment_id
+    payment = (
+        Payment.objects.select_for_update(of=("self",))
+        .select_related("order")
+        .get(payment_id=payment_id)
     )
     if payment.status != Payment.PaymentStatus.CONFIRMED or not payment.order_id:
         return Decimal("0")
@@ -931,7 +1009,7 @@ def award_level_one_referral_for_payment(*, payment_id: str) -> Decimal:
                 Referral.ReferralStatus.REWARDED,
             ],
         )
-    except (ReferralProgram.DoesNotExist, Referral.DoesNotExist):
+    except ReferralProgram.DoesNotExist, Referral.DoesNotExist:
         return Decimal("0")
 
     now = timezone.now()
@@ -962,23 +1040,37 @@ def award_level_one_referral_for_payment(*, payment_id: str) -> Decimal:
     # Historic program caps apply to rewarded referrals, never to the link
     # between an invited account and its original inviter.
     for start, limit in (
-        (referral.created_at.replace(hour=0, minute=0, second=0, microsecond=0), program.max_referrals_per_day),
-        (referral.created_at.replace(day=1, hour=0, minute=0, second=0, microsecond=0), program.max_referrals_per_month),
+        (
+            referral.created_at.replace(hour=0, minute=0, second=0, microsecond=0),
+            program.max_referrals_per_day,
+        ),
+        (
+            referral.created_at.replace(
+                day=1, hour=0, minute=0, second=0, microsecond=0
+            ),
+            program.max_referrals_per_month,
+        ),
     ):
         if not limit:
             continue
-        prior = Referral.objects.filter(
-            referrer_id=referral.referrer_id,
-            brand_id=referral.brand_id,
-            created_at__gte=start,
-            created_at__lte=referral.created_at,
-        ).filter(
-            Q(created_at__lt=referral.created_at)
-            | Q(created_at=referral.created_at, pk__lte=referral.pk)
-        ).count()
+        prior = (
+            Referral.objects.filter(
+                referrer_id=referral.referrer_id,
+                brand_id=referral.brand_id,
+                created_at__gte=start,
+                created_at__lte=referral.created_at,
+            )
+            .filter(
+                Q(created_at__lt=referral.created_at)
+                | Q(created_at=referral.created_at, pk__lte=referral.pk)
+            )
+            .count()
+        )
         if prior > limit:
             _record_zero_referral_reward(
-                referral=referral, order=order, currency=order.currency,
+                referral=referral,
+                order=order,
+                currency=order.currency,
                 reason="Referral exceeded configured daily/monthly reward cap.",
             )
             return Decimal("0")
@@ -991,12 +1083,15 @@ def award_level_one_referral_for_payment(*, payment_id: str) -> Decimal:
         return Decimal("1")
 
     from apps.subscriptions.policy import effective_reward_percent
+
     # Only actual qualifying challenge conversions earn the challenge rate.
     # Repeat purchases and referrals outside the join window must use the
     # ordinary program rate; merely having an active challenge is insufficient.
     percent = effective_reward_percent(order, program.purchase_reward_percent)
     if percent <= 0 or percent > 100:
-        raise RewardConfigurationError("Referral purchase reward percent must be between 0 and 100")
+        raise RewardConfigurationError(
+            "Referral purchase reward percent must be between 0 and 100"
+        )
     cash_value = (order.final_price * percent / Decimal("100")).quantize(
         Decimal("1") if order.currency in {"T", "IRT", "IRR"} else Decimal("0.01"),
         rounding=ROUND_HALF_UP,
@@ -1081,12 +1176,15 @@ def grant_profile_completion_pill(*, user_id: int, brand_id: int) -> int | None:
     the existing three-pill cash-out ledger with direct referral purchases.
     """
     from apps.accounts.models import UserProfile
+
     from .gamification import POINTS_PER_PILL, cash_out_completed_pills
 
     profile, _ = UserProfile.objects.select_for_update().get_or_create(user_id=user_id)
     user = User.objects.get(pk=user_id, brand_id=brand_id)
     if profile.profile_reward_granted_at or not (
-        user.full_name and user.birth_date and user.phone_number
+        user.full_name
+        and user.birth_date
+        and user.phone_number
         and profile.living_location
     ):
         return None
@@ -1144,36 +1242,74 @@ def active_purchase_reward_percent(*, user_id: int, brand_id: int, at=None):
 def snapshot_gift_reward(*, order_id: int):
     """Freeze a fully-paid gift's rate even if its recipient joins after the campaign."""
     order = Order.objects.select_for_update().get(pk=order_id)
-    if order.order_type != Order.OrderType.GIFT or order.gift_reward_percent is not None:
+    if (
+        order.order_type != Order.OrderType.GIFT
+        or order.gift_reward_percent is not None
+    ):
         return
-    payments = Payment.objects.filter(order=order, status=Payment.PaymentStatus.CONFIRMED)
-    if order.final_price <= 0 or (payments.aggregate(total=Sum("amount"))["total"] or Decimal(0)) < order.final_price:
+    payments = Payment.objects.filter(
+        order=order, status=Payment.PaymentStatus.CONFIRMED
+    )
+    if (
+        order.final_price <= 0
+        or (payments.aggregate(total=Sum("amount"))["total"] or Decimal(0))
+        < order.final_price
+    ):
         return
-    last = payments.annotate(confirmed_at=Coalesce("verified_at", "created_at")).order_by("-confirmed_at", "-pk").first()
+    last = (
+        payments.annotate(confirmed_at=Coalesce("verified_at", "created_at"))
+        .order_by("-confirmed_at", "-pk")
+        .first()
+    )
     from apps.subscriptions.policy import effective_reward_percent
-    configured_percent, challenge = active_purchase_reward_percent(user_id=order.user_id, brand_id=order.brand_id, at=last.confirmed_at)
-    percent = (effective_reward_percent(order, configured_percent)
-               if configured_percent is not None and configured_percent > 0
-               else Decimal("0"))
-    Order.objects.filter(pk=order.pk).update(gift_reward_percent=percent, gift_reward_challenge=challenge)
+
+    configured_percent, challenge = active_purchase_reward_percent(
+        user_id=order.user_id, brand_id=order.brand_id, at=last.confirmed_at
+    )
+    percent = (
+        effective_reward_percent(order, configured_percent)
+        if configured_percent is not None and configured_percent > 0
+        else Decimal("0")
+    )
+    Order.objects.filter(pk=order.pk).update(
+        gift_reward_percent=percent, gift_reward_challenge=challenge
+    )
 
 
 @transaction.atomic
 def award_claimed_gift(*, order_id: int) -> Decimal:
     """Credit the purchaser once, only after the intended recipient claims the gift."""
-    order = Order.objects.select_for_update(of=("self",)).select_related("recipient").get(pk=order_id)
+    order = (
+        Order.objects.select_for_update(of=("self",))
+        .select_related("recipient")
+        .get(pk=order_id)
+    )
     # Gifts to existing members do not create a fresh invitation or referral
     # reward; only genuinely new membership via this gift link is eligible.
     from apps.orders.models import GiftVoucher
-    if not GiftVoucher.objects.filter(order=order, claimed_by_id=order.recipient_id,
-                                       new_member_at_claim=True).exists():
+
+    if not GiftVoucher.objects.filter(
+        order=order, claimed_by_id=order.recipient_id, new_member_at_claim=True
+    ).exists():
         return Decimal(0)
-    if (order.order_type != Order.OrderType.GIFT or not order.recipient_claimed_at or not order.recipient_id
-        or order.recipient_id == order.user_id or order.final_price <= 0
-        or order.status not in {Order.OrderStatus.PAID, Order.OrderStatus.PROCESSING, Order.OrderStatus.COMPLETED}
-        or ReferralReward.objects.filter(order=order).exists()):
+    if (
+        order.order_type != Order.OrderType.GIFT
+        or not order.recipient_claimed_at
+        or not order.recipient_id
+        or order.recipient_id == order.user_id
+        or order.final_price <= 0
+        or order.status
+        not in {
+            Order.OrderStatus.PAID,
+            Order.OrderStatus.PROCESSING,
+            Order.OrderStatus.COMPLETED,
+        }
+        or ReferralReward.objects.filter(order=order).exists()
+    ):
         return Decimal(0)
-    total = Payment.objects.filter(order=order, status=Payment.PaymentStatus.CONFIRMED).aggregate(total=Sum("amount"))["total"] or Decimal(0)
+    total = Payment.objects.filter(
+        order=order, status=Payment.PaymentStatus.CONFIRMED
+    ).aggregate(total=Sum("amount"))["total"] or Decimal(0)
     if total < order.final_price:
         return Decimal(0)
     snapshot_gift_reward(order_id=order.pk)
@@ -1182,7 +1318,9 @@ def award_claimed_gift(*, order_id: int) -> Decimal:
     percent = Decimal(order.gift_reward_percent or 0)
     if not 0 < percent <= 100:
         return Decimal(0)
-    program = ReferralProgram.objects.filter(brand_id=order.brand_id, is_active=True).first()
+    program = ReferralProgram.objects.filter(
+        brand_id=order.brand_id, is_active=True
+    ).first()
     if not program:
         return Decimal("0")
     if order.final_price < program.minimum_purchase_amount:
@@ -1190,7 +1328,9 @@ def award_claimed_gift(*, order_id: int) -> Decimal:
     # Preserve any earlier immutable attribution. Gift rewards belong to the buyer
     # even when the recipient was originally introduced by another customer.
     recipient = User.objects.select_for_update().get(pk=order.recipient_id)
-    referral = Referral.objects.filter(referee=recipient, brand_id=order.brand_id).first()
+    referral = Referral.objects.filter(
+        referee=recipient, brand_id=order.brand_id
+    ).first()
     if recipient.brand_id != order.brand_id or not recipient.telegram_id:
         return Decimal(0)
     # An existing recipient must not become a new referral simply by claiming
@@ -1198,7 +1338,13 @@ def award_claimed_gift(*, order_id: int) -> Decimal:
     matching_referral = referral if referral.referrer_id == order.user_id else None
     if matching_referral and order.gift_reward_challenge_id:
         from .gamification import maybe_record_challenge_referral
-        challenge_reward = maybe_record_challenge_referral(referral=matching_referral, order=order, at=order.recipient_claimed_at, challenge_id=order.gift_reward_challenge_id)
+
+        challenge_reward = maybe_record_challenge_referral(
+            referral=matching_referral,
+            order=order,
+            at=order.recipient_claimed_at,
+            challenge_id=order.gift_reward_challenge_id,
+        )
         if challenge_reward is not None:
             return challenge_reward.amount
     now = timezone.now()
@@ -1208,13 +1354,22 @@ def award_claimed_gift(*, order_id: int) -> Decimal:
         rounding=ROUND_HALF_UP,
     )
     reward = ReferralReward.objects.create(
-        referral=matching_referral, order=order, user_id=order.user_id, brand_id=order.brand_id,
-        reward_type="normal_point", amount=Decimal(1), cash_value=value, currency=order.currency,
-        status=ReferralReward.RewardStatus.PROCESSED, processed_at=now,
+        referral=matching_referral,
+        order=order,
+        user_id=order.user_id,
+        brand_id=order.brand_id,
+        reward_type="normal_point",
+        amount=Decimal(1),
+        cash_value=value,
+        currency=order.currency,
+        status=ReferralReward.RewardStatus.PROCESSED,
+        processed_at=now,
         notes=f"Gift claimed by recipient; purchase campaign rate {percent}%.",
     )
     account.lifetime_points += Decimal(1)
-    account.lifetime_profit += max(order.final_price - order.upstream_cost_snapshot, Decimal(0))
+    account.lifetime_profit += max(
+        order.final_price - order.upstream_cost_snapshot, Decimal(0)
+    )
     account.save(update_fields=["lifetime_points", "lifetime_profit", "updated_at"])
     if matching_referral:
         matching_referral.status = Referral.ReferralStatus.REWARDED
@@ -1223,16 +1378,30 @@ def award_claimed_gift(*, order_id: int) -> Decimal:
         if not matching_referral.conversion_order_id:
             matching_referral.conversion_order = order
             matching_referral.converted_at = now
-        matching_referral.save(update_fields=["status", "referrer_reward_amount", "rewarded_at", "conversion_order", "converted_at"])
+        matching_referral.save(
+            update_fields=[
+                "status",
+                "referrer_reward_amount",
+                "rewarded_at",
+                "conversion_order",
+                "converted_at",
+            ]
+        )
     from .gamification import cash_out_completed_pills
+
     cash_out_completed_pills(user_id=order.user_id, brand_id=order.brand_id)
     return reward.amount
 
 
 def _enqueue_claimed_gift_reward(payment_id):
     from .tasks import process_referral_reward
+
     try:
         process_referral_reward.delay(str(payment_id))
     except Exception as exc:
         import logging
-        logging.getLogger(__name__).warning("Gift reward enqueue failed (%s); periodic recovery will retry", type(exc).__name__)
+
+        logging.getLogger(__name__).warning(
+            "Gift reward enqueue failed (%s); periodic recovery will retry",
+            type(exc).__name__,
+        )

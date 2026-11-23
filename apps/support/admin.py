@@ -3,6 +3,7 @@ Admin configuration for support app
 """
 
 from django.contrib import admin
+
 from apps.accounts.admin_delete import ForceDeleteAdminMixin
 
 from .models import (
@@ -303,7 +304,11 @@ class UsefulContentAdmin(ForceDeleteAdminMixin, admin.ModelAdmin):
     list_editable = ("display_order", "is_active")
 
     def save_model(self, request, obj, form, change):
-        if change and {"file", "installer_url"} & set(form.changed_data) and "telegram_file_id" not in form.changed_data:
+        if (
+            change
+            and {"file", "installer_url"} & set(form.changed_data)
+            and "telegram_file_id" not in form.changed_data
+        ):
             obj.telegram_file_id = ""
         super().save_model(request, obj, form, change)
 

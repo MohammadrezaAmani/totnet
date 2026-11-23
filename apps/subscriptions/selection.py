@@ -85,9 +85,11 @@ def duration_options(plans):
     return sorted(
         {duration_key(plan) for plan in plans},
         key=lambda key: (
-            int(key[1:]) * {"d": 1, "w": 7, "m": 30, "y": 365}[key[0]]
-            if key != "n"
-            else float("inf"),
+            (
+                int(key[1:]) * {"d": 1, "w": 7, "m": 30, "y": 365}[key[0]]
+                if key != "n"
+                else float("inf")
+            ),
             key,
         ),
     )

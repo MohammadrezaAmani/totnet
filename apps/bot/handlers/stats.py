@@ -11,8 +11,8 @@ from django.db.models import Q
 from apps.accounts.models import User
 from apps.referrals.selectors import reward_summary
 from apps.subscriptions.models import Subscription
-
 from utils.jalali import jalali_date
+
 from .base import BaseHandler
 
 logger = logging.getLogger(__name__)
@@ -26,13 +26,15 @@ class StatsHandler(BaseHandler):
         user, _ = await self.get_or_create_user(callback.from_user)
 
         subscription_count = await Subscription.objects.filter(
-            (Q(user=user, is_gift=False) | Q(owner=user)), brand=self.brand, status="active"
+            (Q(user=user, is_gift=False) | Q(owner=user)),
+            brand=self.brand,
+            status="active",
         ).acount()
         rewards = await reward_summary(user_id=user.pk, brand_id=self.brand.pk)
         referred_by = (
-            await User.objects.filter(pk=user.referred_by_id).values_list(
-                "username", flat=True
-            ).afirst()
+            await User.objects.filter(pk=user.referred_by_id)
+            .values_list("username", flat=True)
+            .afirst()
             if user.referred_by_id
             else "خودتان"
         )
@@ -54,7 +56,7 @@ class StatsHandler(BaseHandler):
 اشتراک‌های فعال: {subscription_count}
 معرفی شده توسط: {referred_by}
 تعداد معرفی‌ها: {user.referral_count}
-سطح: {rewards['level_title']}
+سطح: {rewards["level_title"]}
 
 💰 موجودی نقد کیف پول: {self.format_price(wallet_balance, self.brand.currency)}
         """
@@ -129,7 +131,7 @@ class StatsHandler(BaseHandler):
 
 👥 معرفی:
 • تعداد کل معرفی‌ها: {user.referral_count}
-• سطح فعلی: {rewards['level_title']}
+• سطح فعلی: {rewards["level_title"]}
 
 💰 مالی:
 • موجودی نقد کیف پول: {self.format_price(wallet_balance, self.brand.currency)}
@@ -174,9 +176,7 @@ class StatsHandler(BaseHandler):
             status_emoji = (
                 "🟢"
                 if sub.status == "active"
-                else "🔴"
-                if sub.status == "expired"
-                else "⚫"
+                else "🔴" if sub.status == "expired" else "⚫"
             )
 
             try:
@@ -191,12 +191,8 @@ class StatsHandler(BaseHandler):
                 traffic_info = ""
 
             try:
-                start_date = (
-                    jalali_date(sub.created_at)
-                )
-                expire_date = (
-                    jalali_date(sub.expires_at)
-                )
+                start_date = jalali_date(sub.created_at)
+                expire_date = jalali_date(sub.expires_at)
                 date_info = f"\n  شروع: {start_date}\n  انقضا: {expire_date}"
             except Exception:
                 date_info = ""

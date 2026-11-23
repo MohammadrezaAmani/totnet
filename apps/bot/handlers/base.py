@@ -5,23 +5,23 @@ Base handler class for the Multi-Tenant VPN Bot
 import logging
 from decimal import Decimal, InvalidOperation
 
-from asgiref.sync import sync_to_async
 from aiogram import Bot, types
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+from asgiref.sync import sync_to_async
 from django.core.cache import cache
 from django.db.models import Q
 
 from apps.accounts.models import User
-from apps.bot.models import BotState
 from apps.bot.admission import (
     INVITE_REQUIRED_MESSAGE,
     InvitationRequired,
     registration_allowed,
 )
+from apps.bot.models import BotState
 from apps.brands.models import Brand
-from apps.orders.services import available_purchase_credit
 from apps.orders.pricing import checkout_payable_price
+from apps.orders.services import available_purchase_credit
 
 logger = logging.getLogger(__name__)
 
@@ -85,24 +85,50 @@ class BaseHandler:
             # when the brand has explicitly enabled the private-channel requirement.
             from apps.accounts.models import UserProfile
             from apps.brands.models import BrandConfiguration
-            custom_fields = await BrandConfiguration.objects.filter(brand_id=self.brand.pk).values_list("custom_fields", flat=True).afirst() or {}
-            required = bool(isinstance(custom_fields, dict) and custom_fields.get("required_channel_id"))
+
+            custom_fields = (
+                await BrandConfiguration.objects.filter(brand_id=self.brand.pk)
+                .values_list("custom_fields", flat=True)
+                .afirst()
+                or {}
+            )
+            required = bool(
+                isinstance(custom_fields, dict)
+                and custom_fields.get("required_channel_id")
+            )
             await UserProfile.objects.aupdate_or_create(
                 user=user,
-                defaults={"channel_join_required": required, "channel_join_verified": not required},
+                defaults={
+                    "channel_join_required": required,
+                    "channel_join_verified": not required,
+                },
             )
         if created:
             from apps.bot.models import BehaviorEvent
-            await BehaviorEvent.objects.aget_or_create(dedupe_key=f"joined:{self.brand.pk}:{user.pk}", defaults={"user": user, "brand": self.brand, "event": "joined", "outcome": "completed"})
+
+            await BehaviorEvent.objects.aget_or_create(
+                dedupe_key=f"joined:{self.brand.pk}:{user.pk}",
+                defaults={
+                    "user": user,
+                    "brand": self.brand,
+                    "event": "joined",
+                    "outcome": "completed",
+                },
+            )
         if use_cache:
             await cache.aset(CACHE_KEY, user.pk, timeout=cache_ttl)
         return user, created
 
     @sync_to_async
-    def _first_section_visit(self, user_id: int, section: str, version: int = 1) -> bool:
+    def _first_section_visit(
+        self, user_id: int, section: str, version: int = 1
+    ) -> bool:
         from django.db import transaction
+
         with transaction.atomic():
-            state = BotState.objects.select_for_update().get(user_id=user_id, brand_id=self.brand.pk)
+            state = BotState.objects.select_for_update().get(
+                user_id=user_id, brand_id=self.brand.pk
+            )
             seen = dict(state.seen_sections or {})
             if seen.get(section, 0) >= version:
                 return False
@@ -111,14 +137,17 @@ class BaseHandler:
             state.save(update_fields=["seen_sections", "updated_at"])
             return True
 
-    async def section_intro_once(self, user, section: str, default_message: str = "") -> str:
+    async def section_intro_once(
+        self, user, section: str, default_message: str = ""
+    ) -> str:
         """Show only the first-visit text explicitly configured for this section.
 
         Caller-provided defaults must not turn into unsolicited onboarding copy.
         Do not consume the first-visit marker until there is actual configured text.
         """
-        from apps.brands.models import BrandConfiguration
         from html import escape
+
+        from apps.brands.models import BrandConfiguration
 
         custom_fields = (
             await BrandConfiguration.objects.filter(brand_id=self.brand.pk)
@@ -126,7 +155,11 @@ class BaseHandler:
             .afirst()
             or {}
         )
-        notices = custom_fields.get("first_visit_messages", {}) if isinstance(custom_fields, dict) else {}
+        notices = (
+            custom_fields.get("first_visit_messages", {})
+            if isinstance(custom_fields, dict)
+            else {}
+        )
         message = notices.get(section) if isinstance(notices, dict) else None
         if not isinstance(message, str) or not message.strip():
             return ""
@@ -184,7 +217,9 @@ class BaseHandler:
         if state.last_message_id is None:
             return
         try:
-            await self.bot.delete_message(chat_id=chat_id, message_id=state.last_message_id)
+            await self.bot.delete_message(
+                chat_id=chat_id, message_id=state.last_message_id
+            )
         except TelegramBadRequest as exc:
             # Telegram disallows deleting messages older than 48 hours.
             # Retire their buttons instead of leaving actionable stale prompts.
@@ -200,7 +235,9 @@ class BaseHandler:
     async def _remove_user_input(self, message):
         """Best-effort cleanup of sensitive profile text after persistence."""
         try:
-            await self.bot.delete_message(chat_id=message.chat.id, message_id=message.message_id)
+            await self.bot.delete_message(
+                chat_id=message.chat.id, message_id=message.message_id
+            )
         except TelegramBadRequest:
             pass
 
@@ -225,7 +262,9 @@ class BaseHandler:
         )
         return (
             User.objects.filter(
-                Q(is_staff=True, brand_id=self.brand.pk) | Q(is_superuser=True) | brand_admin_scope,
+                Q(is_staff=True, brand_id=self.brand.pk)
+                | Q(is_superuser=True)
+                | brand_admin_scope,
                 telegram_id__isnull=False,
             )
             .exclude(telegram_id=0)
@@ -271,18 +310,24 @@ class BaseHandler:
             ],
             [
                 {"text": "🏆 چالش‌های فعال", "callback_data": "active_challenges"},
-                {"text": "📚 آکادمی(محتواهای کاربردی)", "callback_data": "useful_content"},
+                {
+                    "text": "📚 آکادمی(محتواهای کاربردی)",
+                    "callback_data": "useful_content",
+                },
             ],
         ]
 
         from apps.brands.models import BrandConfiguration
+
         config, _ = await BrandConfiguration.objects.aget_or_create(brand=self.brand)
         hidden = set()
         if not config.referral_system_enabled:
             hidden.update({"referral_system", "rewards", "active_challenges"})
         if not config.support_system_enabled:
             hidden.add("support")
-        buttons = [[b for b in row if b.get("callback_data") not in hidden] for row in buttons]
+        buttons = [
+            [b for b in row if b.get("callback_data") not in hidden] for row in buttons
+        ]
         buttons = [row for row in buttons if row]
 
         if user:
@@ -354,7 +399,7 @@ class BaseHandler:
         if currency in {"T", "IRT", "IRR"}:
             try:
                 formatted = f"{Decimal(str(amount)):,.2f}".rstrip("0").rstrip(".")
-            except (TypeError, ValueError, InvalidOperation):
+            except TypeError, ValueError, InvalidOperation:
                 formatted = str(amount)
             return f"{formatted} {'ریال' if currency == 'IRR' else 'تومان'}"
         if currency == "USD":

@@ -1,6 +1,6 @@
+import uuid
 from datetime import timedelta
 from decimal import Decimal
-import uuid
 from unittest.mock import patch
 
 from django.test import TestCase, override_settings
@@ -82,7 +82,9 @@ class WalletCheckoutTests(TestCase):
     def test_wallet_order_payment_debits_once_and_is_idempotent(self):
         with (
             patch("apps.orders.signals.broadcast_message"),
-            patch("apps.subscriptions.tasks.provision_paid_order.delay") as provision_delay,
+            patch(
+                "apps.subscriptions.tasks.provision_paid_order.delay"
+            ) as provision_delay,
             patch("apps.referrals.tasks.process_referral_reward.delay") as reward_delay,
             self.captureOnCommitCallbacks(execute=True),
         ):
@@ -117,13 +119,17 @@ class WalletCheckoutTests(TestCase):
         reward_delay.assert_called_once()
 
     @override_settings(TEMP_DISABLE_2_3_MONTH_PLANS=True)
-    def test_old_three_month_normal_order_cannot_debit_wallet_while_temporarily_disabled(self):
+    def test_old_three_month_normal_order_cannot_debit_wallet_while_temporarily_disabled(
+        self,
+    ):
         self.plan.duration_value = 3
         self.plan.duration_unit = SubscriptionPlan.DurationUnit.MONTHS
         self.plan.save(update_fields=("duration_value", "duration_unit"))
         with self.assertRaisesRegex(WalletCheckoutError, "temporarily unavailable"):
             pay_order_with_wallet(
-                order_id=str(self.order.order_id), user_id=self.user.pk, brand_id=self.brand.pk
+                order_id=str(self.order.order_id),
+                user_id=self.user.pk,
+                brand_id=self.brand.pk,
             )
         self.wallet.refresh_from_db()
         self.assertEqual(self.wallet.balance, Decimal("15.00"))
@@ -153,7 +159,9 @@ class WalletCheckoutTests(TestCase):
 
         with (
             patch("apps.orders.signals.broadcast_message"),
-            patch("apps.subscriptions.tasks.provision_paid_order.delay") as provision_delay,
+            patch(
+                "apps.subscriptions.tasks.provision_paid_order.delay"
+            ) as provision_delay,
             patch("apps.referrals.tasks.process_referral_reward.delay") as reward_delay,
             self.captureOnCommitCallbacks(execute=True),
         ):
@@ -178,7 +186,9 @@ class WalletCheckoutTests(TestCase):
 
         with (
             patch("apps.orders.signals.broadcast_message"),
-            patch("apps.subscriptions.tasks.provision_paid_order.delay") as provision_delay,
+            patch(
+                "apps.subscriptions.tasks.provision_paid_order.delay"
+            ) as provision_delay,
             patch("apps.referrals.tasks.process_referral_reward.delay") as reward_delay,
             self.captureOnCommitCallbacks(execute=True),
         ):
@@ -290,7 +300,9 @@ class WalletCheckoutTests(TestCase):
             redeem_wallet_coupon(
                 user_id=self.user.pk, brand_id=self.brand.pk, code=coupon.code
             )
-        self.assertEqual(WalletTransaction.objects.filter(wallet=self.wallet).count(), 1)
+        self.assertEqual(
+            WalletTransaction.objects.filter(wallet=self.wallet).count(), 1
+        )
 
     def test_percentage_coupon_cannot_be_turned_into_fixed_wallet_cash(self):
         from datetime import timedelta

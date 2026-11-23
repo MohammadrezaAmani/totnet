@@ -10,12 +10,21 @@ from typing import Dict, Optional
 from aiogram import Bot, Dispatcher, F, Router
 from aiogram.client.session.aiohttp import AiohttpSession
 from aiogram.filters import Command, CommandStart
-from aiogram.types import CallbackQuery, Message, Update
+from aiogram.types import (
+    CallbackQuery,
+    InlineQuery,
+    InlineQueryResultArticle,
+    InputTextMessageContent,
+    Message,
+    Update,
+)
 from aiohttp import web
 from django.conf import settings
 
+from apps.bot.admission import BrandAdmissionMiddleware
+from apps.bot.handlers.academy_admin import PREFIX as ACADEMY_ADMIN_PREFIX
+from apps.bot.handlers.academy_admin import AcademyAdminHandler
 from apps.bot.handlers.admin import AdminHandler
-from apps.bot.handlers.academy_admin import AcademyAdminHandler, PREFIX as ACADEMY_ADMIN_PREFIX
 from apps.bot.handlers.admin_hiddify import HiddifyAdminHandler
 from apps.bot.handlers.base import BaseHandler
 from apps.bot.handlers.challenges import ChallengesHandler
@@ -33,15 +42,10 @@ from apps.bot.handlers.survey import SurveyHandler
 from apps.bot.handlers.useful_content import UsefulContentHandler
 from apps.bot.handlers.wallet import WalletHandler
 from apps.bot.models import BotState
-from apps.bot.admission import BrandAdmissionMiddleware
 from apps.bot.services.broadcaster import BroadcastSubscriber
 from apps.bot.services.telegram_sender import TelegramSender
 from apps.brands.models import Brand
-from aiogram.types import (
-    InlineQuery,
-    InlineQueryResultArticle,
-    InputTextMessageContent,
-)
+
 logger = logging.getLogger(__name__)
 
 
@@ -208,7 +212,9 @@ class MultiBrandDispatcher:
         router = Router()
         admission = BrandAdmissionMiddleware(brand.pk)
         for observer in (
-            router.message, router.callback_query, router.inline_query,
+            router.message,
+            router.callback_query,
+            router.inline_query,
             router.pre_checkout_query,
         ):
             observer.outer_middleware(admission)
@@ -240,16 +246,24 @@ class MultiBrandDispatcher:
             await handlers["wallet"].handle_successful_payment(message, user)
 
         async def academy_input(message: Message):
-            if "academy_admin" not in handlers or not message.from_user or message.chat.type != "private":
+            if (
+                "academy_admin" not in handlers
+                or not message.from_user
+                or message.chat.type != "private"
+            ):
                 return False
             from apps.support.academy import MEDIA
-            if not message.text and not any(getattr(message, kind, None) for kind in MEDIA):
+
+            if not message.text and not any(
+                getattr(message, kind, None) for kind in MEDIA
+            ):
                 return False
             # Do not intercept unrelated bot commands.
             if message.text and message.text.startswith("/"):
                 return False
             state = await BotState.objects.filter(
-                brand=brand, user__telegram_id=message.from_user.id,
+                brand=brand,
+                user__telegram_id=message.from_user.id,
                 current_state=BotState.StateType.ADMIN_ACTION,
                 state_data__action="academy",
             ).afirst()
@@ -259,13 +273,17 @@ class MultiBrandDispatcher:
         async def handle_academy_message(message: Message, academy_state):
             user, _ = await handlers["start"].get_or_create_user(message.from_user)
             if academy_state.user_id == user.pk:
-                await handlers["academy_admin"].handle_message(message, user, academy_state)
+                await handlers["academy_admin"].handle_message(
+                    message, user, academy_state
+                )
 
         @router.message(F.text)
         async def handle_text_messages(message: Message):
             user, _ = await handlers["start"].get_or_create_user(message.from_user)
             state = await handlers["start"].get_user_state(user)
-            if await handlers["start"].show_channel_gate_if_required(message.chat.id, user):
+            if await handlers["start"].show_channel_gate_if_required(
+                message.chat.id, user
+            ):
                 return
 
             if state.current_state == "profile_setup":
@@ -273,9 +291,13 @@ class MultiBrandDispatcher:
                     message, user, state
                 )
 
-            elif (state.current_state == BotState.StateType.REFERRAL_SETUP and
-                  (state.state_data or {}).get("step") == "manual_referrer"):
-                await handlers["referrals"].handle_manual_referrer_message(message, user)
+            elif (
+                state.current_state == BotState.StateType.REFERRAL_SETUP
+                and (state.state_data or {}).get("step") == "manual_referrer"
+            ):
+                await handlers["referrals"].handle_manual_referrer_message(
+                    message, user
+                )
 
             elif state.current_state == BotState.StateType.PROFILE_EDIT:
                 await handlers["profile"].handle_profile_field_message(
@@ -285,7 +307,9 @@ class MultiBrandDispatcher:
                 state.current_state == BotState.StateType.SUBSCRIPTION_MANAGEMENT
                 and (state.state_data or {}).get("step") == "rename_subscription"
             ):
-                await handlers["subscriptions"].handle_rename_message(message, user, state)
+                await handlers["subscriptions"].handle_rename_message(
+                    message, user, state
+                )
 
             # elif state.current_state == BotState.StateType.SUPPORT_TICKET:
             #     step = (state.state_data or {}).get("step")
@@ -326,12 +350,13 @@ class MultiBrandDispatcher:
                 elif action == "wallet_coupon" and step == "waiting_coupon":
                     await handlers["wallet"].handle_coupon_message(message, user, state)
                 elif action == "purchase_coupon" and step == "waiting_purchase_coupon":
-                    await handlers["purchase"].handle_purchase_coupon_message(message, user, state)
+                    await handlers["purchase"].handle_purchase_coupon_message(
+                        message, user, state
+                    )
                 elif not action and step == PurchaseStep.WAITING_RECEIPT:
                     await handlers["purchase"].handle_payment_receipt(message, state)
 
             # در متد handle_photo_messages اضافه کنید:
-
 
             elif (
                 state.state_data
@@ -355,8 +380,6 @@ class MultiBrandDispatcher:
                 await handlers["profile"].handle_profile_contact(message, user, state)
             else:
                 await handlers["start"].handle_contact_message(message, user)
-
-
 
         @router.inline_query()
         async def inline_handler(query: InlineQuery):
@@ -392,9 +415,10 @@ class MultiBrandDispatcher:
             step = (state.state_data or {}).get("step")
             action = (state.state_data or {}).get("action")
             if state.current_state == BotState.StateType.PAYMENT_PROCESS:
-
                 if action == "challenge_entry" and step == PurchaseStep.WAITING_RECEIPT:
-                    await handlers["challenges"].handle_receipt_photo(message, user, state)
+                    await handlers["challenges"].handle_receipt_photo(
+                        message, user, state
+                    )
                     return
                 if action == "wallet_charge" and step == PurchaseStep.WAITING_RECEIPT:
                     await handlers["wallet"].handle_receipt_photo(message, user, state)
@@ -414,7 +438,8 @@ class MultiBrandDispatcher:
             if await handlers["start"].has_admin_access(user):
                 await message.reply(
                     "شناسه فایل برای تنظیم در .env یا بخش محتواهای کاربردی:\n"
-                    f"<code>{message.document.file_id}</code>", parse_mode="HTML"
+                    f"<code>{message.document.file_id}</code>",
+                    parse_mode="HTML",
                 )
             else:
                 await message.reply("برای پیگیری فایل، از بخش پشتیبانی استفاده کنید.")
@@ -426,21 +451,60 @@ class MultiBrandDispatcher:
         behavior = None
         data = callback.data or ""
         user, _ = await handlers["start"].get_or_create_user(callback.from_user)
-        administrative = data == "admin" or data.startswith(("admin_", "ao", "apu", "apuf", "apum", "avu_", "aeu_", "aup_", "gw_type_", "crypto_network_", "ac:"))
+        administrative = data == "admin" or data.startswith(
+            (
+                "admin_",
+                "ao",
+                "apu",
+                "apuf",
+                "apum",
+                "avu_",
+                "aeu_",
+                "aup_",
+                "gw_type_",
+                "crypto_network_",
+                "ac:",
+            )
+        )
         if administrative and not await handlers["start"].has_admin_access(user):
             await callback.answer("❌ دسترسی ندارید", show_alert=True)
             return
-        from apps.bot.analytics import callback_event, record_event
         from asgiref.sync import sync_to_async
+
+        from apps.bot.analytics import callback_event, record_event
+
         if not administrative:
             from apps.referrals.models import GamificationNotification
-            notification = await GamificationNotification.objects.filter(user=user, brand_id=handlers["start"].brand.pk, metadata__telegram_message_id=callback.message.message_id).only("pk", "rule_id").afirst() if callback.message else None
+
+            notification = (
+                await GamificationNotification.objects.filter(
+                    user=user,
+                    brand_id=handlers["start"].brand.pk,
+                    metadata__telegram_message_id=callback.message.message_id,
+                )
+                .only("pk", "rule_id")
+                .afirst()
+                if callback.message
+                else None
+            )
             event, value = callback_event(data)
             state = await handlers["start"].get_user_state(user)
             behavior = await sync_to_async(record_event)(
-                user_id=user.pk, brand_id=handlers["start"].brand.pk,
-                event=event, value=value, dedupe_key=f"callback:{handlers['start'].brand.pk}:{callback.id}",
-                outcome="received", metadata={"state": state.current_state, "step": state.state_data.get("step"), "category": state.state_data.get("service_category"), "notification_id": notification.pk if notification else None, "notification_rule_id": notification.rule_id if notification else None},
+                user_id=user.pk,
+                brand_id=handlers["start"].brand.pk,
+                event=event,
+                value=value,
+                dedupe_key=f"callback:{handlers['start'].brand.pk}:{callback.id}",
+                outcome="received",
+                metadata={
+                    "state": state.current_state,
+                    "step": state.state_data.get("step"),
+                    "category": state.state_data.get("service_category"),
+                    "notification_id": notification.pk if notification else None,
+                    "notification_rule_id": (
+                        notification.rule_id if notification else None
+                    ),
+                },
             )
         try:
             # Admin routes are optional in focused purchase/registration dispatchers.
@@ -452,38 +516,63 @@ class MultiBrandDispatcher:
                 return
             if academy_handler is not None:
                 # Leaving Academy administration cancels any outstanding upload prompt.
-                await BotState.objects.filter(user=user, brand_id=academy_handler.brand.pk,
+                await BotState.objects.filter(
+                    user=user,
+                    brand_id=academy_handler.brand.pk,
                     current_state=BotState.StateType.ADMIN_ACTION,
-                    state_data__action="academy").aupdate(current_state=BotState.StateType.MAIN_MENU, state_data={})
+                    state_data__action="academy",
+                ).aupdate(current_state=BotState.StateType.MAIN_MENU, state_data={})
             admin_handler = handlers.get("admin_hiddify")
-            if admin_handler is not None and await admin_handler.handle_control_callback(callback, user):
+            if (
+                admin_handler is not None
+                and await admin_handler.handle_control_callback(callback, user)
+            ):
                 return
             data = callback.data
             # Initial profile steps must not be bypassed via a stale menu
             # callback, while onboarding buttons remain usable.
             from apps.accounts.models import UserProfile
+
             if not administrative:
                 profile = await UserProfile.objects.filter(user=user).afirst()
                 state = await handlers["start"].get_user_state(user)
-                onboarding = (
-                    data in {"setup_profile", "skip_profile", "skip_phone", "request_phone", "finish_devices"}
-                    or data.startswith(("onboarding_", "setup_device_"))
-                )
-                if (state.current_state == BotState.StateType.PROFILE_SETUP and
-                    not onboarding and data != "verify_channel_join" and
-                    (not user.full_name or not user.phone_number or
-                     not profile or not profile.device_type)):
-                    await callback.answer("ابتدا مشخصات اولیه و دستگاه را کامل کنید.", show_alert=True)
+                onboarding = data in {
+                    "setup_profile",
+                    "skip_profile",
+                    "skip_phone",
+                    "request_phone",
+                    "finish_devices",
+                } or data.startswith(("onboarding_", "setup_device_"))
+                if (
+                    state.current_state == BotState.StateType.PROFILE_SETUP
+                    and not onboarding
+                    and data != "verify_channel_join"
+                    and (
+                        not user.full_name
+                        or not user.phone_number
+                        or not profile
+                        or not profile.device_type
+                    )
+                ):
+                    await callback.answer(
+                        "ابتدا مشخصات اولیه و دستگاه را کامل کنید.", show_alert=True
+                    )
                     return
             if data == "verify_channel_join":
                 await handlers["start"].verify_channel_join(callback)
                 return
-            if await handlers["start"].show_channel_gate_if_required(callback.message.chat.id, user):
-                await callback.answer("ابتدا عضویت کانال را کامل کنید.", show_alert=True)
+            if await handlers["start"].show_channel_gate_if_required(
+                callback.message.chat.id, user
+            ):
+                await callback.answer(
+                    "ابتدا عضویت کانال را کامل کنید.", show_alert=True
+                )
                 return
 
             if data == "main_menu":
-                await handlers["start"].update_user_state(user, BotState.StateType.MAIN_MENU)
+                await handlers["start"].update_user_state(
+                    user, BotState.StateType.MAIN_MENU
+                )
                 user, _ = await handlers["start"].get_or_create_user(callback.from_user)
                 await handlers["start"].show_main_menu(
                     callback.message.chat.id, user, callback
@@ -503,7 +592,12 @@ class MultiBrandDispatcher:
                 await handlers["profile"].set_device_type(
                     callback, data.removeprefix("set_device_")
                 )
-            elif data in ["edit_full_name", "edit_birth_date", "edit_phone", "edit_locations"]:
+            elif data in [
+                "edit_full_name",
+                "edit_birth_date",
+                "edit_phone",
+                "edit_locations",
+            ]:
                 field = data.replace("edit_", "")
                 await handlers["profile"].request_field_update(callback, field)
             elif data.startswith("setup_device_") or data == "finish_devices":
@@ -530,7 +624,9 @@ class MultiBrandDispatcher:
                 await handlers["referrals"].show_referral_materials(callback)
             elif data.startswith("referral_material_"):
                 material_id = int(data.removeprefix("referral_material_"))
-                await handlers["referrals"].show_referral_material(callback, material_id)
+                await handlers["referrals"].show_referral_material(
+                    callback, material_id
+                )
             elif data == "share_referral":
                 await handlers["referrals"].share_referral_link(callback)
             elif data == "copy_referral_link":
@@ -543,12 +639,17 @@ class MultiBrandDispatcher:
 
             elif data.startswith("browse_renewal_plans_"):
                 await handlers["purchase"].show_subscription_plans(
-                    callback, source_subscription_id=int(data.removeprefix("browse_renewal_plans_"))
+                    callback,
+                    source_subscription_id=int(
+                        data.removeprefix("browse_renewal_plans_")
+                    ),
                 )
             elif data == "purchase_subscription":
                 await handlers["purchase"].show_subscription_plans(callback)
             elif data.startswith("cancel_purchase_"):
-                await handlers["purchase"].cancel_purchase(callback, data.removeprefix("cancel_purchase_"))
+                await handlers["purchase"].cancel_purchase(
+                    callback, data.removeprefix("cancel_purchase_")
+                )
             elif data.startswith("pf:"):
                 await handlers["purchase"].handle_plan_filter(callback)
             elif data.startswith("purchase_category_"):
@@ -557,8 +658,12 @@ class MultiBrandDispatcher:
             elif data == "purchase_special":
                 await handlers["purchase"].show_special_offers(callback)
             elif data.startswith("plans_page_"):
-                category, special, page = data.removeprefix("plans_page_").rsplit("_", 2)
-                await handlers["purchase"].show_plans_page(callback, category, bool(int(special)), int(page))
+                category, special, page = data.removeprefix("plans_page_").rsplit(
+                    "_", 2
+                )
+                await handlers["purchase"].show_plans_page(
+                    callback, category, bool(int(special)), int(page)
+                )
             elif data == "service_guide":
                 await handlers["purchase"].show_service_guide(callback)
             elif data.startswith("select_plan_"):
@@ -588,14 +693,12 @@ class MultiBrandDispatcher:
                 plan_id = int(data.split("_")[3])
                 await handlers["purchase"].initiate_purchase(callback, plan_id, "other")
 
-
             elif data.startswith("admin_confirm_wallet_"):
                 payment_id = int(data.split("_")[3])
                 await handlers["wallet"].admin_confirm_payment(callback, payment_id)
             elif data.startswith("admin_reject_wallet_"):
                 payment_id = int(data.split("_")[3])
                 await handlers["wallet"].admin_reject_payment(callback, payment_id)
-
 
             elif data.startswith("admin_confirm_payment_"):
                 payment_id = int(data.split("_")[3])
@@ -604,21 +707,24 @@ class MultiBrandDispatcher:
                 payment_id = int(data.split("_")[3])
                 await handlers["purchase"].admin_reject_payment(callback, payment_id)
 
-
             elif data.startswith("payment_done_"):
                 parts = data.split("_")
                 if len(parts) >= 3:
                     order_id = parts[2]
                     await handlers["purchase"].payment_done(callback, order_id)
                 else:
-                    await callback.answer("❌ شناسه سفارش نامعتبر است.", show_alert=True)
+                    await callback.answer(
+                        "❌ شناسه سفارش نامعتبر است.", show_alert=True
+                    )
             elif data.startswith("payment_not_done_"):
                 parts = data.split("_")
                 if len(parts) >= 4:
                     order_id = parts[3]
                     await handlers["purchase"].payment_not_done(callback, order_id)
                 else:
-                    await callback.answer("❌ شناسه سفارش نامعتبر است.", show_alert=True)
+                    await callback.answer(
+                        "❌ شناسه سفارش نامعتبر است.", show_alert=True
+                    )
             elif data.startswith("payment_methods_"):
                 order_id = data.removeprefix("payment_methods_")
                 await handlers["purchase"].show_payment_methods_for_order(
@@ -626,9 +732,7 @@ class MultiBrandDispatcher:
                 )
             elif data.startswith("payment_wallet_"):
                 order_id = data.removeprefix("payment_wallet_")
-                await handlers["purchase"].process_wallet_payment(
-                    callback, order_id
-                )
+                await handlers["purchase"].process_wallet_payment(callback, order_id)
             elif data.startswith("payment_card_transfer_"):
                 order_id = data.removeprefix("payment_card_transfer_")
                 await handlers["purchase"].show_card_transfer_payment(
@@ -645,13 +749,17 @@ class MultiBrandDispatcher:
                     try:
                         card_id = int(parts[2])
                     except ValueError:
-                        await callback.answer("❌ شناسه کارت نامعتبر است.", show_alert=True)
+                        await callback.answer(
+                            "❌ شناسه کارت نامعتبر است.", show_alert=True
+                        )
                     else:
                         await handlers["purchase"].show_selected_card(
                             callback, parts[3], card_id
                         )
                 else:
-                    await callback.answer("❌ شناسه سفارش نامعتبر است.", show_alert=True)
+                    await callback.answer(
+                        "❌ شناسه سفارش نامعتبر است.", show_alert=True
+                    )
             # در متد route_callback اضافه کنید:
 
             # Wallet callbacks
@@ -725,7 +833,7 @@ class MultiBrandDispatcher:
                 try:
                     page = int(data.split("_")[2])
                     await handlers["wallet"].show_wallet_history(callback, page)
-                except (ValueError, IndexError):
+                except ValueError, IndexError:
                     await handlers["wallet"].show_wallet_history(callback, 1)
             elif data == "wallet_noop":
                 await handlers["wallet"].noop(callback)
@@ -757,15 +865,21 @@ class MultiBrandDispatcher:
                 except ValueError:
                     await callback.answer("❌ درخواست نامعتبر است.", show_alert=True)
                 else:
-                    await handlers["subscriptions"].start_rename_subscription(callback, sub_id)
+                    await handlers["subscriptions"].start_rename_subscription(
+                        callback, sub_id
+                    )
             elif data.startswith("renewal_plans_page_"):
                 try:
-                    sub_id_text, page_text = data.removeprefix("renewal_plans_page_").split("_", 1)
+                    sub_id_text, page_text = data.removeprefix(
+                        "renewal_plans_page_"
+                    ).split("_", 1)
                     sub_id, page = int(sub_id_text), int(page_text)
                 except ValueError:
                     await callback.answer("❌ درخواست نامعتبر است.", show_alert=True)
                 else:
-                    await handlers["subscriptions"].show_renewal_details(callback, sub_id, page=page)
+                    await handlers["subscriptions"].show_renewal_details(
+                        callback, sub_id, page=page
+                    )
             elif data.startswith("renewal_details_"):
                 sub_id = int(data.removeprefix("renewal_details_"))
                 await handlers["subscriptions"].show_renewal_details(callback, sub_id)
@@ -775,14 +889,22 @@ class MultiBrandDispatcher:
                 except ValueError:
                     await callback.answer("❌ درخواست نامعتبر است.", show_alert=True)
                 else:
-                    await handlers["subscriptions"].show_subscription_claim(callback, claim_id)
+                    await handlers["subscriptions"].show_subscription_claim(
+                        callback, claim_id
+                    )
             elif data.startswith("renewal_checkout_"):
                 payload = data.removeprefix("renewal_checkout_").rsplit("_", 1)
-                if len(payload) != 2 or not payload[0].isdecimal() or payload[1] not in {"credit", "nocredit"}:
+                if (
+                    len(payload) != 2
+                    or not payload[0].isdecimal()
+                    or payload[1] not in {"credit", "nocredit"}
+                ):
                     await callback.answer("درخواست نامعتبر است.", show_alert=True)
                 else:
                     await handlers["purchase"].purchase_plan_for_subscription(
-                        callback, subscription_id=int(payload[0]), plan_id=None,
+                        callback,
+                        subscription_id=int(payload[0]),
+                        plan_id=None,
                         use_wallet_credit=(payload[1] == "credit"),
                     )
             elif data.startswith("repurchase_subscription_"):
@@ -792,7 +914,10 @@ class MultiBrandDispatcher:
                 payload = data.removeprefix("renew_nocredit_")
                 sub_id_text, plan_id_text = payload.split("_", 1)
                 await handlers["purchase"].purchase_plan_for_subscription(
-                    callback, int(sub_id_text), int(plan_id_text), use_wallet_credit=False
+                    callback,
+                    int(sub_id_text),
+                    int(plan_id_text),
+                    use_wallet_credit=False,
                 )
             elif data.startswith("renew_with_plan_"):
                 payload = data.removeprefix("renew_with_plan_")
@@ -806,7 +931,9 @@ class MultiBrandDispatcher:
                 except ValueError:
                     await callback.answer("❌ درخواست نامعتبر است.", show_alert=True)
                 else:
-                    await handlers["subscriptions"].hide_expired_subscription(callback, sub_id)
+                    await handlers["subscriptions"].hide_expired_subscription(
+                        callback, sub_id
+                    )
             elif data.startswith("subscription_details_"):
                 sub_id = int(data.split("_")[2])
                 await handlers["subscriptions"].show_subscription_details(
@@ -819,9 +946,7 @@ class MultiBrandDispatcher:
                 )
             elif data.startswith(("usage_stats_", "refresh_stats_")):
                 sub_id = int(data.rsplit("_", 1)[1])
-                await handlers["subscriptions"].show_usage_statistics(
-                    callback, sub_id
-                )
+                await handlers["subscriptions"].show_usage_statistics(callback, sub_id)
             elif data.startswith("renew_"):
                 sub_id = int(data.split("_")[1])
                 await handlers["subscription_hiddify"].show_subscription_details(
@@ -846,7 +971,7 @@ class MultiBrandDispatcher:
                         await handlers["subscription_hiddify"].copy_config(
                             callback, sub_id, config_type
                         )
-                    except (ValueError, IndexError):
+                    except ValueError, IndexError:
                         logger.error(f"Error parsing copy_config callback: {data}")
                         await callback.answer("❌ خطا در پردازش درخواست")
             elif data.startswith("download_"):
@@ -858,7 +983,7 @@ class MultiBrandDispatcher:
                         await handlers["subscription_hiddify"].download_config(
                             callback, sub_id, config_type
                         )
-                    except (ValueError, IndexError):
+                    except ValueError, IndexError:
                         logger.error(f"Error parsing download callback: {data}")
                         await callback.answer("❌ خطا در پردازش درخواست")
             elif data.startswith("qr_codes_"):
@@ -869,7 +994,7 @@ class MultiBrandDispatcher:
                         await handlers["subscription_hiddify"].show_qr_codes(
                             callback, sub_id
                         )
-                    except (ValueError, IndexError):
+                    except ValueError, IndexError:
                         logger.error(f"Error parsing qr_codes callback: {data}")
                         await callback.answer("❌ خطا در پردازش درخواست")
             elif data.startswith("config_file_"):
@@ -880,7 +1005,7 @@ class MultiBrandDispatcher:
                         await handlers["subscription_hiddify"].send_config_file(
                             callback, sub_id
                         )
-                    except (ValueError, IndexError):
+                    except ValueError, IndexError:
                         logger.error(f"Error parsing config_file callback: {data}")
                         await callback.answer("❌ خطا در پردازش درخواست")
 
@@ -965,14 +1090,18 @@ class MultiBrandDispatcher:
                 except ValueError:
                     await callback.answer("چالش نامعتبر است.", show_alert=True)
                 else:
-                    await handlers["challenges"].accept_challenge(callback, challenge_id)
+                    await handlers["challenges"].accept_challenge(
+                        callback, challenge_id
+                    )
             elif data.startswith("challenge_decline_"):
                 try:
                     challenge_id = int(data.removeprefix("challenge_decline_"))
                 except ValueError:
                     await callback.answer("چالش نامعتبر است.", show_alert=True)
                 else:
-                    await handlers["challenges"].decline_challenge(callback, challenge_id)
+                    await handlers["challenges"].decline_challenge(
+                        callback, challenge_id
+                    )
             elif data.startswith("challenge_tier_"):
                 try:
                     tier_id = int(data.removeprefix("challenge_tier_"))
@@ -983,15 +1112,21 @@ class MultiBrandDispatcher:
             elif data.startswith("challenge_page_"):
                 payload = data.removeprefix("challenge_page_").split("_")
                 if len(payload) == 2 and all(piece.isdecimal() for piece in payload):
-                    await handlers["challenges"].show_challenge_page(callback, int(payload[0]), int(payload[1]))
+                    await handlers["challenges"].show_challenge_page(
+                        callback, int(payload[0]), int(payload[1])
+                    )
                 else:
                     await callback.answer("درخواست نامعتبر است.", show_alert=True)
             elif data.startswith("challenge_terms_"):
-                await handlers["challenges"].show_challenge_terms(callback, int(data.removeprefix("challenge_terms_")))
+                await handlers["challenges"].show_challenge_terms(
+                    callback, int(data.removeprefix("challenge_terms_"))
+                )
             elif data.startswith("challenge_card_"):
                 payload = data.removeprefix("challenge_card_").split("_")
                 if len(payload) == 2 and all(piece.isdecimal() for piece in payload):
-                    await handlers["challenges"].show_challenge_card(callback, int(payload[0]), int(payload[1]))
+                    await handlers["challenges"].show_challenge_card(
+                        callback, int(payload[0]), int(payload[1])
+                    )
                 else:
                     await callback.answer("درخواست نامعتبر است.", show_alert=True)
             elif data.startswith("challenge_pay_"):
@@ -1000,7 +1135,9 @@ class MultiBrandDispatcher:
                 except ValueError:
                     await callback.answer("چالش نامعتبر است.", show_alert=True)
                 else:
-                    await handlers["challenges"].show_challenge_payment(callback, challenge_id)
+                    await handlers["challenges"].show_challenge_payment(
+                        callback, challenge_id
+                    )
             elif data == "service_survey_start":
                 await handlers["survey"].start(callback)
             elif data.startswith("survey_rate_"):
@@ -1018,18 +1155,24 @@ class MultiBrandDispatcher:
             elif data == "academy_other_apps":
                 await handlers["useful_content"].show_other_apps(callback)
             elif data.startswith("academy_app_"):
-                await handlers["useful_content"].show_app(callback, data.removeprefix("academy_app_"))
+                await handlers["useful_content"].show_app(
+                    callback, data.removeprefix("academy_app_")
+                )
             elif data.startswith("academy_platform_"):
                 family, platform = data.removeprefix("academy_platform_").rsplit("_", 1)
                 await handlers["useful_content"].show_app(callback, family, platform)
             elif data.startswith("academy_file_"):
-                await handlers["useful_content"].send_installer(callback, int(data.removeprefix("academy_file_")))
+                await handlers["useful_content"].send_installer(
+                    callback, int(data.removeprefix("academy_file_"))
+                )
             elif data == "useful_content":
                 await handlers["useful_content"].show_menu(callback)
             elif data.startswith("useful_category_"):
                 category, _, page = data.removeprefix("useful_category_").partition(":")
                 if page:
-                    await handlers["useful_content"].show_category(callback, category, page=int(page))
+                    await handlers["useful_content"].show_category(
+                        callback, category, page=int(page)
+                    )
                 else:
                     await handlers["useful_content"].show_category(callback, category)
             elif data.startswith("useful_item_"):
@@ -1042,13 +1185,17 @@ class MultiBrandDispatcher:
             elif data == "create_ticket":
                 await handlers["support"].show_create_ticket(callback)
             elif data.startswith("ticket_device_"):
-                await handlers["support"].select_ticket_device(callback, data.removeprefix("ticket_device_"))
+                await handlers["support"].select_ticket_device(
+                    callback, data.removeprefix("ticket_device_")
+                )
             elif data.startswith("ticket_cat_"):
                 cat_id = int(data.replace("ticket_cat_", ""))
                 await handlers["support"].handle_ticket_category(callback, cat_id)
 
             elif data.startswith("subscriptions_page_"):
-                await handlers["subscriptions"].show_my_subscriptions(callback, page=int(data.removeprefix("subscriptions_page_")))
+                await handlers["subscriptions"].show_my_subscriptions(
+                    callback, page=int(data.removeprefix("subscriptions_page_"))
+                )
             elif data == "my_tickets":
                 await handlers["support"].show_my_tickets(callback, page=1)
             elif data.startswith("tickets_page_"):
@@ -1065,7 +1212,9 @@ class MultiBrandDispatcher:
                 ticket_id = int(data.replace("ticket_close_", ""))
                 await handlers["support"].close_ticket(callback, ticket_id)
 
-            elif data.startswith("ticket_rate_") and not data.startswith("ticket_rate_submit_"):
+            elif data.startswith("ticket_rate_") and not data.startswith(
+                "ticket_rate_submit_"
+            ):
                 ticket_id = int(data.replace("ticket_rate_", ""))
                 await handlers["support"].show_rating_options(callback, ticket_id)
             elif data.startswith("ticket_rate_submit_"):
@@ -1084,10 +1233,14 @@ class MultiBrandDispatcher:
                 await handlers["support"].show_faq_article(callback, article_id)
             elif data.startswith("faq_helpful_"):
                 article_id = int(data.replace("faq_helpful_", ""))
-                await handlers["support"].vote_faq(callback, article_id, is_helpful=True)
+                await handlers["support"].vote_faq(
+                    callback, article_id, is_helpful=True
+                )
             elif data.startswith("faq_not_helpful_"):
                 article_id = int(data.replace("faq_not_helpful_", ""))
-                await handlers["support"].vote_faq(callback, article_id, is_helpful=False)
+                await handlers["support"].vote_faq(
+                    callback, article_id, is_helpful=False
+                )
             elif data == "faq_search":
                 await handlers["support"].start_faq_search(callback)
 
@@ -1098,7 +1251,9 @@ class MultiBrandDispatcher:
             elif data == "rewards":
                 await handlers["rewards"].show_rewards(callback)
             elif data.startswith("claim_reward:"):
-                await handlers["rewards"].redeem_reward(callback, data.partition(":")[2])
+                await handlers["rewards"].redeem_reward(
+                    callback, data.partition(":")[2]
+                )
             elif data == "how_to_earn":
                 await handlers["rewards"].show_how_to_earn(callback)
             elif data == "leaderboard":
@@ -1158,7 +1313,7 @@ class MultiBrandDispatcher:
                 try:
                     page = int(data.rsplit("_", 1)[1])
                     await handlers["admin_hiddify"].show_user_list_page(callback, page)
-                except (ValueError, IndexError):
+                except ValueError, IndexError:
                     await callback.answer("❌ صفحه نامعتبر")
 
             elif data.startswith("admin_view_panel_user_"):
@@ -1301,20 +1456,37 @@ class MultiBrandDispatcher:
             elif data == "admin_panel_users":
                 await handlers["admin_hiddify"].show_panel_users_menu(callback)
             elif data in {"admin_edit_welcome_message", "admin_edit_contact_info"}:
-                field = "welcome_message" if data == "admin_edit_welcome_message" else "contact_email"
-                await handlers["admin_hiddify"].control_prompt(callback, user, "brandtext", "متن جدید را وارد کنید:", field=field, back="admin_bot_settings")
+                field = (
+                    "welcome_message"
+                    if data == "admin_edit_welcome_message"
+                    else "contact_email"
+                )
+                await handlers["admin_hiddify"].control_prompt(
+                    callback,
+                    user,
+                    "brandtext",
+                    "متن جدید را وارد کنید:",
+                    field=field,
+                    back="admin_bot_settings",
+                )
             elif data == "admin_edit_main_menu":
                 await handlers["admin_hiddify"].control_main_menu(callback)
             elif data.startswith("admin_menu_toggle_"):
-                await handlers["admin_hiddify"].toggle_main_menu(callback, data.removeprefix("admin_menu_toggle_"))
+                await handlers["admin_hiddify"].toggle_main_menu(
+                    callback, data.removeprefix("admin_menu_toggle_")
+                )
             elif data == "admin_sync_users":
                 await handlers["admin_hiddify"].update_user_usage(callback)
             elif data == "admin_panel_stats":
                 await handlers["admin_hiddify"].show_server_status(callback)
             elif data.startswith("admin_revenue_chart_"):
-                await handlers["admin_hiddify"].show_revenue_chart(callback, int(data.removeprefix("admin_revenue_chart_")))
+                await handlers["admin_hiddify"].show_revenue_chart(
+                    callback, int(data.removeprefix("admin_revenue_chart_"))
+                )
             elif data.startswith("crypto_network_"):
-                await handlers["admin_hiddify"].handle_crypto_network_selection(callback, data.removeprefix("crypto_network_"))
+                await handlers["admin_hiddify"].handle_crypto_network_selection(
+                    callback, data.removeprefix("crypto_network_")
+                )
             elif data == "admin":
                 await handlers["admin_hiddify"].show_admin_menu(callback)
             elif data == "admin_dashboard":
@@ -1338,7 +1510,9 @@ class MultiBrandDispatcher:
                 except ValueError:
                     await callback.answer("❌ درخواست نامعتبر است", show_alert=True)
                 else:
-                    await handlers["admin_hiddify"].show_today_sale_details(callback, payment_id)
+                    await handlers["admin_hiddify"].show_today_sale_details(
+                        callback, payment_id
+                    )
             elif data == "admin_tickets":
                 await handlers["admin_hiddify"].show_tickets_management(callback)
             elif data == "admin_broadcast":
@@ -1421,8 +1595,8 @@ class MultiBrandDispatcher:
                 await handlers["admin_hiddify"].delete_panel_user(callback, user_uuid)
 
             elif data == "admin_pending_orders":
-                await handlers["admin_hiddify"].list_orders(callback,"pending" )
-            
+                await handlers["admin_hiddify"].list_orders(callback, "pending")
+
             elif data == "admin_completed_orders":
                 await handlers["admin_hiddify"].list_orders(callback, "completed")
             elif data == "admin_failed_orders":
@@ -1435,15 +1609,25 @@ class MultiBrandDispatcher:
                 await handlers["admin_hiddify"].refresh_orders(callback)
             # pagination
             elif data.startswith("aop_"):
-                await handlers["admin_hiddify"].show_order_list_page(callback, int(data.split("_")[-1]))
+                await handlers["admin_hiddify"].show_order_list_page(
+                    callback, int(data.split("_")[-1])
+                )
             elif data.startswith("aod_"):
-                await handlers["admin_hiddify"].view_order_details(callback, data.split("_")[-1])
+                await handlers["admin_hiddify"].view_order_details(
+                    callback, data.split("_")[-1]
+                )
             elif data.startswith("aoc_"):
-                await handlers["admin_hiddify"].change_order_status(callback, *data.removeprefix("aoc_").split("_", 1))
+                await handlers["admin_hiddify"].change_order_status(
+                    callback, *data.removeprefix("aoc_").split("_", 1)
+                )
             elif data.startswith("aost_"):
-                await handlers["admin_hiddify"].start_order_status_picker(callback, data.split("_")[-1])
+                await handlers["admin_hiddify"].start_order_status_picker(
+                    callback, data.split("_")[-1]
+                )
             elif data.startswith("aoan_"):
-                await handlers["admin_hiddify"].start_order_admin_note(callback, data.split("_")[-1])
+                await handlers["admin_hiddify"].start_order_admin_note(
+                    callback, data.split("_")[-1]
+                )
             elif data.startswith("admin_view_order_"):
                 order_id = int(data.replace("admin_view_order_", ""))
                 await handlers["admin_hiddify"].view_order_details(callback, order_id)
@@ -1590,7 +1774,11 @@ class MultiBrandDispatcher:
                 await handlers["admin_hiddify"].filter_payments_by_status(callback)
             elif data.startswith("admin_payments_status_"):
                 raw = data.removeprefix("admin_payments_status_")
-                status, page_text = raw.rsplit("_", 1) if raw.rsplit("_", 1)[-1].isdigit() else (raw, "1")
+                status, page_text = (
+                    raw.rsplit("_", 1)
+                    if raw.rsplit("_", 1)[-1].isdigit()
+                    else (raw, "1")
+                )
                 page = max(1, int(page_text))
                 await handlers["admin_hiddify"].show_payments_by_status(
                     callback, status, page
@@ -1749,7 +1937,12 @@ class MultiBrandDispatcher:
                     {"text": "🎫 ثبت تیکت", "callback_data": "create_ticket"},
                     {"text": "📋 تیکت‌های من", "callback_data": "my_tickets"},
                 ],
-                [{"text": "📚 آکادمی(محتواهای کاربردی)", "callback_data": "useful_content"}],
+                [
+                    {
+                        "text": "📚 آکادمی(محتواهای کاربردی)",
+                        "callback_data": "useful_content",
+                    }
+                ],
                 [
                     {"text": "📞 اطلاعات تماس", "callback_data": "contact_info"},
                     {"text": "🔙 بازگشت", "callback_data": "main_menu"},
@@ -1912,7 +2105,6 @@ class MultiBrandDispatcher:
             )
 
         await callback.answer()
-
 
     async def show_statistics(self, callback: CallbackQuery, handler: BaseHandler):
         """Show user statistics"""

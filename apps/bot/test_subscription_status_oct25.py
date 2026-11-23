@@ -1,4 +1,5 @@
 """Expired and historic subscriptions remain browseable without data destruction."""
+
 from datetime import timedelta
 from decimal import Decimal
 from types import SimpleNamespace
@@ -13,20 +14,36 @@ from apps.subscriptions.usage import is_subscription_expired
 
 
 class SubscriptionStatusTests(SimpleTestCase):
-    def make_sub(self, *, status="active", expires_at=None, used=Decimal("0"), limit=Decimal("30")):
+    def make_sub(
+        self,
+        *,
+        status="active",
+        expires_at=None,
+        used=Decimal("0"),
+        limit=Decimal("30"),
+    ):
         return SimpleNamespace(
-            status=status, expires_at=expires_at, traffic_used_gb=used,
-            traffic_limit_gb=limit, vpn_provider=SimpleNamespace(provider_type="hiddify"),
+            status=status,
+            expires_at=expires_at,
+            traffic_used_gb=used,
+            traffic_limit_gb=limit,
+            vpn_provider=SimpleNamespace(provider_type="hiddify"),
             remote_account=None,
         )
 
     def test_expired_by_time_or_known_exhausted_volume(self):
         now = timezone.now()
-        self.assertTrue(is_subscription_expired(self.make_sub(
-            expires_at=now-timedelta(seconds=1))))
+        self.assertTrue(
+            is_subscription_expired(
+                self.make_sub(expires_at=now - timedelta(seconds=1))
+            )
+        )
         self.assertTrue(is_subscription_expired(self.make_sub(used=Decimal("30"))))
-        self.assertFalse(is_subscription_expired(self.make_sub(
-            expires_at=now+timedelta(days=2), used=Decimal("10"))))
+        self.assertFalse(
+            is_subscription_expired(
+                self.make_sub(expires_at=now + timedelta(days=2), used=Decimal("10"))
+            )
+        )
         self.assertTrue(is_subscription_expired(self.make_sub(status="expired")))
 
     def test_legacy_usage_callback_returns_subscription_picker(self):

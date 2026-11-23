@@ -16,7 +16,9 @@ class SurveyHandler(BaseHandler):
     )
 
     async def _survey(self, user):
-        survey, _ = await ServiceSurvey.objects.aget_or_create(user=user, brand=self.brand)
+        survey, _ = await ServiceSurvey.objects.aget_or_create(
+            user=user, brand=self.brand
+        )
         return survey
 
     def _rating_keyboard(self, key: str):
@@ -42,7 +44,9 @@ class SurveyHandler(BaseHandler):
         await self._show_step(callback, "quality", answer=False)
         await callback.answer()
 
-    async def _show_step(self, callback: types.CallbackQuery, key: str, *, answer: bool = True):
+    async def _show_step(
+        self, callback: types.CallbackQuery, key: str, *, answer: bool = True
+    ):
         title = next(item[2] for item in self.STEPS if item[0] == key)
         await self.edit_message_with_keyboard(
             callback.message.chat.id,
