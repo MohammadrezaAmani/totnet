@@ -788,6 +788,45 @@ class PropzinoChallengeTests(TestCase):
         self.assertFalse(reward.is_cashed_out)
         self.assertEqual(account.lifetime_points, Decimal("1"))
 
+    def test_settlement_persists_end_notice_and_credits_box_in_same_transaction(self):
+        from apps.referrals.models import GamificationNotification
+        from apps.referrals.gamification import settle_challenge
+        self.referrer.telegram_id = 900000116
+        self.referrer.save(update_fields=["telegram_id"])
+        challenge = self._activate(target=1)
+        self._normal_pill("3.00")
+        self._normal_pill("5.00")
+        _, payment = self._purchase()
+        award_level_one_referral_for_payment(payment_id=str(payment.payment_id))
+        # TestCase has not executed on_commit callbacks yet: the ledger must exist now.
+        notice = GamificationNotification.objects.get(dedupe_key=f"challenge-ended:{challenge.pk}")
+        self.assertIn("با موفقیت", notice.metadata["delivery_payload"]["text"])
+        self.assertIsNone(notice.sent_at)
+        self.wallet.refresh_from_db()
+        self.assertEqual(self.wallet.challenge_frozen_balance, Decimal("0"))
+        self.assertEqual(self.wallet.balance, Decimal("174.00"))
+        settle_challenge(challenge_id=challenge.pk)
+        self.wallet.refresh_from_db()
+        self.assertEqual(self.wallet.balance, Decimal("174.00"))
+        self.assertEqual(GamificationNotification.objects.filter(dedupe_key=notice.dedupe_key).count(), 1)
+
+    def test_failed_settlement_persists_end_notice_before_commit(self):
+        from apps.referrals.models import GamificationNotification
+        self.referrer.telegram_id = 900000117
+        self.referrer.save(update_fields=["telegram_id"])
+        challenge = self._activate(target=3)
+        _, payment = self._purchase()
+        award_level_one_referral_for_payment(payment_id=str(payment.payment_id))
+        self._end_challenge(challenge)
+        notice = GamificationNotification.objects.get(dedupe_key=f"challenge-ended:{challenge.pk}")
+        self.assertIn("موفق به اتمام کامل چالش نشدید", notice.metadata["delivery_payload"]["text"])
+        reward = ReferralReward.objects.get(order__payments=payment)
+        self.assertEqual(reward.cash_value, Decimal("4.00"))
+        self.assertFalse(reward.is_cashed_out)
+        self.wallet.refresh_from_db()
+        self.assertEqual(self.wallet.challenge_frozen_balance, Decimal("0"))
+        self.assertEqual(self.wallet.balance, Decimal("150.00"))
+
     def test_active_challenge_freezes_service_rates_and_multipliers_at_activation(self):
         from apps.referrals.models import ServiceRewardRate
         rate = ServiceRewardRate.objects.create(

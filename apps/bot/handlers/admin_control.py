@@ -122,6 +122,13 @@ class AdminControlMixin:
         await self.update_user_state(user, BotState.StateType.MAIN_MENU)
         parts = data[3:].split(":")
         section = parts[0]
+        if section == "operations":
+            config, _ = await BrandConfiguration.objects.aget_or_create(brand=self.brand)
+            if len(parts) == 2 and parts[1] == "edit":
+                await self.control_prompt(callback, user, "operations_channel", "شناسه کانال یا @username را ارسال کنید. برای قطع اتصال: -", back="ac:operations")
+            else:
+                await self.control_screen(callback, "📢 کانال گزارشات\n" + escape(config.operations_channel_id or "متصل نیست"), [[{"text": "ویرایش کانال", "callback_data": "ac:operations:edit"}]], "admin_bot_settings")
+            return True
         try:
             if section == "tickets":
                 await self.control_tickets(
@@ -1152,6 +1159,25 @@ class AdminControlMixin:
                 if not target:
                     raise ValidationError("کاربر یافت نشد.")
                 back = f"ac:user:{target.pk}"
+            elif action == "operations_channel":
+                import re
+                from aiogram.exceptions import TelegramAPIError
+                if value != "-" and not re.fullmatch(r"(?:-100[0-9]+|@[A-Za-z0-9_]{5,32})", value):
+                    raise ValidationError("شناسه کانال نامعتبر است.")
+                channel_id = ""
+                if value != "-":
+                    try:
+                        chat = await self.bot.get_chat(int(value) if value.startswith("-") else value)
+                        if chat.type != "channel":
+                            raise ValidationError("فقط کانال قابل انتخاب است.")
+                        await self.bot.send_message(chat.id, "✅ کانال گزارشات متصل شد.")
+                        channel_id = str(chat.id)
+                    except TelegramAPIError as exc:
+                        raise ValidationError("ربات باید اجازه ارسال پیام در کانال داشته باشد.") from exc
+                config, _ = await BrandConfiguration.objects.aget_or_create(brand=self.brand)
+                config.operations_channel_id = channel_id
+                await config.asave(update_fields=["operations_channel_id", "updated_at"])
+                back = "ac:operations"
             elif action == "brandtext":
                 if d["field"] == "welcome_message":
                     if len(value) > 3500:

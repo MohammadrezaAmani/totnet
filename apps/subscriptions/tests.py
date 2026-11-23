@@ -189,6 +189,7 @@ class ConnectixOrderProvisioningTests(TestCase):
         subscription.refresh_from_db()
         self.assertEqual(remote.remote_status, "expired")
         self.assertEqual(remote.metadata["used_traffic_raw"], "12.4 GB")
+        self.assertEqual(subscription.traffic_used_gb, Decimal("12.40"))
         self.assertEqual(subscription.status, Subscription.SubscriptionStatus.EXPIRED)
         self.assertEqual(subscription.connectix_password, "legacy-panel-secret")
 

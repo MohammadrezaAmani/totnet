@@ -42,6 +42,12 @@ class VPNProviderAdminForm(forms.ModelForm):
     def clean(self):
         cleaned = super().clean()
         provider_type = cleaned.get("provider_type")
+        if provider_type == VPNProvider.ProviderType.CONNECTIX:
+            config = cleaned.get("configuration") or {}
+            if not isinstance(config, dict):
+                self.add_error("configuration", "تنظیمات پنل باید یک شیء JSON باشد.")
+            elif config.get("connectix_used_traffic_unit") not in (None, "bytes", "KB", "MB", "GB", "KiB", "MiB", "GiB"):
+                self.add_error("configuration", "واحد مصرف Connectix معتبر نیست.")
         status = cleaned.get("status")
         if status == VPNProvider.ProviderStatus.ACTIVE and not capabilities_for(
             provider_type or ""

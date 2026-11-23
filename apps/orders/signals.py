@@ -196,6 +196,14 @@ def payment_post_save(sender, instance, created, **kwargs):
                     order.status = Order.OrderStatus.PAID
                     order.save(update_fields=["status", "updated_at"])
 
+                from apps.orders.renewal import is_renewal_order
+                if is_renewal_order(order):
+                    order.admin_notes = "Paid renewal requires manual provider review; do not create a new account."
+                    order.save(update_fields=["admin_notes", "updated_at"])
+                    from apps.bot.operational import queue_operational_event
+                    queue_operational_event(brand_id=order.brand_id, dedupe_key=f"renewal-review:{order.pk}", text=f"⚠️ تمدید نیازمند بررسی: {order.order_number}")
+                    return
+
                 # A paid gift without a recipient becomes a redeemable link,
                 # never a provider account owned by its purchaser.
                 if order.order_type == Order.OrderType.GIFT and order.recipient_id is None:
@@ -430,6 +438,9 @@ def order_completed_post_save(sender, instance, created, **kwargs):
         )
         return
 
+    from apps.orders.renewal import is_renewal_order
+    if is_renewal_order(instance):
+        return
     if instance.order_type == Order.OrderType.GIFT and not instance.recipient_id:
         # An unclaimed gift must NEVER be provisioned under the purchaser's ID.
         return

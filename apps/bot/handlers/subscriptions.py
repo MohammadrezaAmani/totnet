@@ -428,7 +428,7 @@ class SubscriptionHandler(BaseHandler):
 
         try:
             subscription = (
-                await Subscription.objects.select_related("vpn_provider", "plan")
+                await Subscription.objects.select_related("vpn_provider", "plan", "remote_account")
                 .filter(self.visible_to_user(user))
                 .aget(
                     id=subscription_id,
@@ -479,22 +479,22 @@ class SubscriptionHandler(BaseHandler):
         config: SubscriptionConfig | None,
     ):
         """Send the verified Connectix subscription link and its QR code."""
-        subscription_url = subscription.subscription_url or (
-            config.subscription_url if config else ""
-        )
+        remote = getattr(subscription, "remote_account", None)
+        subscription_url = (getattr(remote, "subscription_url", "") or subscription.subscription_url
+                            or (config.subscription_url if config else ""))
         if not subscription_url:
             await callback.answer(
                 "اشتراک هنوز از Connectix آماده نشده است.", show_alert=True
             )
             return
 
-        text = connectix_account_message(subscription)
+        text = connectix_account_message(subscription, subscription_url=subscription_url)
         keyboard = self.create_keyboard([
-            [{"text": "✏️ نام‌گذاری این اشتراک", "callback_data": f"rename_subscription_{subscription.pk}", "style": "success"}],
-            [{"text": "🏠 منوی اصلی", "callback_data": "main_menu"}],
-            [{"text": "📚 آکادمی", "callback_data": "useful_content"}],
-            [{"text": "🧩 نحوه وارد کردن اشتراک", "callback_data": "useful_category_install"}],
-            [{"text": "📥 دانلود و نصب برنامه", "callback_data": "useful_category_downloads"}],
+            [{"text": "نام‌گذاری این اشتراک", "callback_data": f"rename_subscription_{subscription.pk}", "style": "success"}],
+            [{"text": "اپلیکیشن‌های پیشنهادی برای استفاده از کانفیگ", "callback_data": "useful_category_downloads"}],
+            [{"text": "نحوه وارد کردن اشتراک", "callback_data": "useful_category_install"}],
+            [{"text": "آکادمی", "callback_data": "useful_content"}],
+            [{"text": "منو اصلی", "callback_data": "main_menu"}],
         ])
         qr_image = self.generate_qr_code(subscription_url)
         if qr_image:

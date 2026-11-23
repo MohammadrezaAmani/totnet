@@ -9,6 +9,7 @@ from apps.accounts.models import User
 from apps.brands.models import Brand, BrandPaymentMethod
 from apps.bot.handlers.purchase import PurchaseHandler
 from apps.orders.models import Order, Payment, PaymentCard, Wallet, WalletTransaction
+from apps.orders.checkout_links import reserve_card_quote
 from apps.orders.services import (
     WalletCheckoutError, available_purchase_credit, pay_order_with_wallet,
 )
@@ -75,6 +76,55 @@ class CheckoutSelectionTests(TestCase):
         self.assertEqual(result.remaining_due, Decimal("96000"))
         self.wallet.refresh_from_db()
         self.assertEqual(self.wallet.balance, Decimal("800"))
+
+    def test_rounded_credit_preview_matches_debit_and_quote(self):
+        order = self.make_order()
+        self.assertEqual(self.handler.payable_plan_price(self.plan, self.wallet.balance), Decimal("96000"))
+        result = pay_order_with_wallet(
+            order_id=str(order.order_id), user_id=self.user.pk, brand_id=self.brand.pk,
+            allow_partial=True,
+        )
+        card = PaymentCard.objects.create(
+            brand=self.brand, bank_name="ملت", cardholder_name="Test",
+            card_number="7777888899990000", unique_amount_enabled=True,
+        )
+        quote = reserve_card_quote(order_id=str(order.order_id), user_id=self.user.pk,
+                                   brand_id=self.brand.pk, card_id=card.pk)
+        self.assertEqual(result.remaining_due, Decimal("96000"))
+        self.assertEqual(quote.base_amount, Decimal("96000"))
+        self.assertEqual(quote.expected_amount, Decimal("96001"))
+        # New credit received while the transfer instructions are open cannot
+        # invalidate the amount reserved for the bank transfer.
+        Wallet.objects.filter(pk=self.wallet.pk).update(balance=Decimal("10800"))
+        with self.assertRaisesMessage(WalletCheckoutError, "Card transfer amount already issued"):
+            pay_order_with_wallet(order_id=str(order.order_id), user_id=self.user.pk,
+                                  brand_id=self.brand.pk, allow_partial=True)
+        self.wallet.refresh_from_db()
+        self.assertEqual(self.wallet.balance, Decimal("10800"))
+        self.assertEqual(Payment.objects.filter(order=order).count(), 1)
+        self.assertEqual(WalletTransaction.objects.filter(wallet=self.wallet).count(), 1)
+        repeated = reserve_card_quote(order_id=str(order.order_id), user_id=self.user.pk,
+                                      brand_id=self.brand.pk, card_id=card.pk)
+        self.assertEqual(repeated.pk, quote.pk)
+        self.assertEqual(repeated.expected_amount, Decimal("96001"))
+
+    def test_order_cap_cannot_spend_fractional_thousand(self):
+        self.plan.price = Decimal("80500")
+        self.plan.save(update_fields=["price"])
+        order = self.make_order()
+        self.assertEqual(self.handler.payable_plan_price(self.plan, self.wallet.balance), Decimal("500"))
+        result = pay_order_with_wallet(
+            order_id=str(order.order_id), user_id=self.user.pk, brand_id=self.brand.pk,
+            allow_partial=True,
+        )
+        self.assertEqual(result.amount_applied, Decimal("80000"))
+        self.assertEqual(result.remaining_due, Decimal("500"))
+        self.wallet.refresh_from_db()
+        self.assertEqual(self.wallet.balance, Decimal("4800"))
+        with self.assertRaisesMessage(WalletCheckoutError, "Insufficient wallet balance"):
+            pay_order_with_wallet(order_id=str(order.order_id), user_id=self.user.pk,
+                                  brand_id=self.brand.pk, allow_partial=True)
+        self.assertEqual(Payment.objects.filter(order=order).count(), 1)
 
     def test_card_selection_respects_order_color_and_quote_is_delayed(self):
         BrandPaymentMethod.objects.create(

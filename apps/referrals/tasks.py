@@ -132,7 +132,7 @@ def deliver_gamification_notification(self, notification_id):
                     if profile and (
                         profile.profile_reward_granted_at or (
                             user.full_name and user.birth_date and user.phone_number
-                            and profile.living_location and profile.gender
+                            and profile.living_location
                         )
                     ):
                         return False
@@ -865,12 +865,14 @@ def reconcile_confirmed_challenge_purchases(*, challenge_id: int) -> int:
     ).first()
     if not challenge or not challenge.starts_at or not challenge.ends_at:
         return 0
-    referee_ids = Referral.objects.filter(
+    referrals = Referral.objects.filter(
         brand_id=challenge.brand_id,
         referrer_id=challenge.user_id,
-        created_at__gte=challenge.starts_at,
         created_at__lte=challenge.ends_at,
-    ).values_list("referee_id", flat=True)
+    )
+    if challenge.require_referral_join_during_challenge:
+        referrals = referrals.filter(created_at__gte=challenge.starts_at)
+    referee_ids = referrals.values_list("referee_id", flat=True)
     confirmed = Q(payments__status=Payment.PaymentStatus.CONFIRMED)
     eligible_orders = (Order.objects.filter(
         brand_id=challenge.brand_id, user_id__in=referee_ids,
@@ -988,6 +990,16 @@ def run_gamification_notifications(limit: int = 500):
             counters["settled"] += 1
         except Exception:
             logger.exception("Could not reconcile or settle expired challenge %s", challenge)
+
+    # Recover recently settled notices missing from the pre-outbox deployment.
+    # Never send ancient historical notices or repeat an existing ledger entry.
+    from .gamification import queue_challenge_end_notification
+    recent_settlements = _not_yet_notified(UserChallenge.objects.filter(
+        status__in=(UserChallenge.Status.SUCCEEDED, UserChallenge.Status.FAILED),
+        settled_at__gte=now - timedelta(hours=72), user__telegram_id__isnull=False,
+    ), prefix="challenge-ended:").select_related("user", "program").order_by("settled_at", "pk")
+    for challenge in recent_settlements[:limit]:
+        queue_challenge_end_notification(challenge)
 
     # Offer expiration is measured from successful Telegram delivery, not from queueing.
     from .gamification import expire_challenge_offer

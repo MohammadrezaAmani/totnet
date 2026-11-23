@@ -15,6 +15,7 @@ from aiohttp import web
 from django.conf import settings
 
 from apps.bot.handlers.admin import AdminHandler
+from apps.bot.handlers.academy_admin import AcademyAdminHandler, PREFIX as ACADEMY_ADMIN_PREFIX
 from apps.bot.handlers.admin_hiddify import HiddifyAdminHandler
 from apps.bot.handlers.base import BaseHandler
 from apps.bot.handlers.challenges import ChallengesHandler
@@ -91,6 +92,7 @@ class MultiBrandDispatcher:
                 "support": SupportHandler(bot, brand),
                 "survey": SurveyHandler(bot, brand),
                 "useful_content": UsefulContentHandler(bot, brand),
+                "academy_admin": AcademyAdminHandler(bot, brand),
                 "challenges": ChallengesHandler(bot, brand),
                 "wallet": WalletHandler(bot, brand),
                 "rewards": RewardsHandler(bot, brand),
@@ -236,6 +238,28 @@ class MultiBrandDispatcher:
         async def handle_successful_payment(message: Message):
             user, _ = await handlers["start"].get_or_create_user(message.from_user)
             await handlers["wallet"].handle_successful_payment(message, user)
+
+        async def academy_input(message: Message):
+            if "academy_admin" not in handlers or not message.from_user or message.chat.type != "private":
+                return False
+            from apps.support.academy import MEDIA
+            if not message.text and not any(getattr(message, kind, None) for kind in MEDIA):
+                return False
+            # Do not intercept unrelated bot commands.
+            if message.text and message.text.startswith("/"):
+                return False
+            state = await BotState.objects.filter(
+                brand=brand, user__telegram_id=message.from_user.id,
+                current_state=BotState.StateType.ADMIN_ACTION,
+                state_data__action="academy",
+            ).afirst()
+            return {"academy_state": state} if state else False
+
+        @router.message(academy_input)
+        async def handle_academy_message(message: Message, academy_state):
+            user, _ = await handlers["start"].get_or_create_user(message.from_user)
+            if academy_state.user_id == user.pk:
+                await handlers["academy_admin"].handle_message(message, user, academy_state)
 
         @router.message(F.text)
         async def handle_text_messages(message: Message):
@@ -422,6 +446,15 @@ class MultiBrandDispatcher:
             # Admin routes are optional in focused purchase/registration dispatchers.
             # Real production dispatchers provide this handler; never let a missing
             # unrelated handler break every customer callback.
+            academy_handler = handlers.get("academy_admin")
+            if academy_handler is not None and data.startswith(ACADEMY_ADMIN_PREFIX):
+                await academy_handler.handle_callback(callback, user)
+                return
+            if academy_handler is not None:
+                # Leaving Academy administration cancels any outstanding upload prompt.
+                await BotState.objects.filter(user=user, brand_id=academy_handler.brand.pk,
+                    current_state=BotState.StateType.ADMIN_ACTION,
+                    state_data__action="academy").aupdate(current_state=BotState.StateType.MAIN_MENU, state_data={})
             admin_handler = handlers.get("admin_hiddify")
             if admin_handler is not None and await admin_handler.handle_control_callback(callback, user):
                 return
@@ -462,10 +495,8 @@ class MultiBrandDispatcher:
                 await handlers["profile"].begin_completion(callback)
             elif data == "edit_profile":
                 await handlers["profile"].edit_profile(callback)
-            elif data == "edit_gender":
-                await handlers["profile"].show_gender_options(callback)
-            elif data.startswith("set_gender_"):
-                await handlers["profile"].set_gender(callback, data.removeprefix("set_gender_"))
+            elif data == "edit_gender" or data.startswith("set_gender_"):
+                await handlers["profile"].edit_profile(callback)
             elif data == "edit_device":
                 await handlers["profile"].show_device_options(callback)
             elif data.startswith("set_device_"):
@@ -996,8 +1027,11 @@ class MultiBrandDispatcher:
             elif data == "useful_content":
                 await handlers["useful_content"].show_menu(callback)
             elif data.startswith("useful_category_"):
-                category = data.removeprefix("useful_category_")
-                await handlers["useful_content"].show_category(callback, category)
+                category, _, page = data.removeprefix("useful_category_").partition(":")
+                if page:
+                    await handlers["useful_content"].show_category(callback, category, page=int(page))
+                else:
+                    await handlers["useful_content"].show_category(callback, category)
             elif data.startswith("useful_item_"):
                 item_id = int(data.removeprefix("useful_item_"))
                 await handlers["useful_content"].show_item(callback, item_id)

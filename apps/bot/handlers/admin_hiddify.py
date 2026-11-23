@@ -1570,6 +1570,7 @@ UUID:  <code>{u.uuid}</code>
                     [{"text": "📋 پلن‌ها", "callback_data": "ac:plans"}],
                     [{"text": "🔗 لینک‌های معرفی", "callback_data": "ac:links"}],
                     [{"text": "🏆 تنظیمات چالش", "callback_data": "ac:challenge"}],
+                    [{"text": "📚 مدیریت آکادمی", "callback_data": "admin_academy:menu"}],
                     [{"text": "🔔 ساخت و زمان‌بندی نوتیف", "callback_data": "ac:rules"}],
                     [{"text": "📈 آمار گیمیفیکیشن", "callback_data": "ac:report"}],
                     [
@@ -4065,6 +4066,7 @@ UUID:  <code>{u.uuid}</code>
                     }
                 ],
                 [{"text": "📋 منوی اصلی", "callback_data": "admin_edit_main_menu"}],
+                [{"text": "📢 کانال گزارشات", "callback_data": "ac:operations"}],
                 [
                     {
                         "text": "📞 اطلاعات تماس",

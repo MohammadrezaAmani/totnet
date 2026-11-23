@@ -132,6 +132,19 @@ class RenewalGiftFlowTests(TestCase):
         self.assertIn(f"renewal_checkout_{self.subscription.pk}_nocredit", callbacks)
         self.assertIn(f"renewal_details_{self.subscription.pk}", callbacks)
 
+    def test_renewal_same_or_other_plan_never_creates_order(self):
+        self.transfer()
+        handler = PurchaseHandler(MagicMock(), self.brand)
+        handler.get_or_create_user = AsyncMock(return_value=(self.recipient, False))
+        callback = MagicMock()
+        callback.answer = AsyncMock()
+        before = Order.objects.count()
+        for plan_id in (None, self.plan.pk + 100):
+            async_to_sync(handler.purchase_plan_for_subscription)(callback, self.subscription.pk, plan_id)
+        self.assertEqual(Order.objects.count(), before)
+        self.assertEqual(callback.answer.await_count, 2)
+        self.assertTrue(callback.answer.await_args.kwargs["show_alert"])
+
     def test_gift_buyer_receives_account_credentials_and_recipient_link(self):
         with patch("apps.referrals.tasks._queue_once", return_value=True) as send:
             self.assertTrue(queue_ready_gift_details(order_id=self.order.pk))

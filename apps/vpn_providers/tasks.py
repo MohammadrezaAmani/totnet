@@ -140,7 +140,7 @@ def sync_connectix_status(provider):
     synced_at = timezone.now()
     remote_accounts = ProviderRemoteSubscription.objects.filter(
         provider=provider, remote_id__isnull=False
-    ).select_related("subscription")
+    ).select_related("subscription__plan")
     for remote_account in remote_accounts.iterator():
         record = remote_clients.get(remote_account.remote_id)
         if record is None:
@@ -152,7 +152,8 @@ def sync_connectix_status(provider):
             if record.is_active
             else "inactive"
         )
-        remote_account.subscription_url = record.subscription_link
+        if record.subscription_link:
+            remote_account.subscription_url = record.subscription_link
         remote_account.metadata = {
             **(remote_account.metadata or {}),
             "plan_name": record.plan_name,
@@ -175,6 +176,18 @@ def sync_connectix_status(provider):
         )
 
         subscription = remote_account.subscription
+        from apps.subscriptions.usage import connectix_consumption_gb
+        used = connectix_consumption_gb(record.used_traffic, provider.configuration or {})
+        usage_fields = {}
+        if used is not None:
+            usage_fields["traffic_used_gb"] = used
+        if (subscription.traffic_limit_gb is None and subscription.plan.plan_type != SubscriptionPlan.PlanType.UNLIMITED
+                and subscription.plan.traffic_limit_gb is not None):
+            usage_fields["traffic_limit_gb"] = subscription.plan.traffic_limit_gb
+        if record.subscription_link:
+            usage_fields["subscription_url"] = record.subscription_link
+        if usage_fields:
+            Subscription.objects.filter(pk=subscription.pk).update(**usage_fields)
         # Backfill credentials of subscriptions provisioned before this field
         # existed; do not log them and never replace a stored value with blank.
         if record.password and subscription.connectix_password != record.password:

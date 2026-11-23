@@ -21,6 +21,7 @@ from apps.bot.admission import (
 )
 from apps.brands.models import Brand
 from apps.orders.services import available_purchase_credit
+from apps.orders.pricing import checkout_payable_price
 
 logger = logging.getLogger(__name__)
 
@@ -346,20 +347,18 @@ class BaseHandler:
 
     @staticmethod
     def payable_plan_price(plan, credit):
-        return max(plan.discounted_price - credit, Decimal("0"))
+        return checkout_payable_price(plan.discounted_price, credit, plan.currency)
 
     def format_price(self, amount: float, currency: str = "USD") -> str:
         """Format price with currency"""
-        if currency in {"T", "IRT"}:
+        if currency in {"T", "IRT", "IRR"}:
             try:
                 formatted = f"{Decimal(str(amount)):,.2f}".rstrip("0").rstrip(".")
             except (TypeError, ValueError, InvalidOperation):
                 formatted = str(amount)
-            return f"{formatted} تومان"
+            return f"{formatted} {'ریال' if currency == 'IRR' else 'تومان'}"
         if currency == "USD":
             return f"${amount}"
-        elif currency == "IRR":
-            return f"{amount} هزار تومان"
         else:
             return f"{amount} {currency}"
 

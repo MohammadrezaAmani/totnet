@@ -1087,7 +1087,7 @@ def grant_profile_completion_pill(*, user_id: int, brand_id: int) -> int | None:
     user = User.objects.get(pk=user_id, brand_id=brand_id)
     if profile.profile_reward_granted_at or not (
         user.full_name and user.birth_date and user.phone_number
-        and profile.living_location and profile.gender
+        and profile.living_location
     ):
         return None
 

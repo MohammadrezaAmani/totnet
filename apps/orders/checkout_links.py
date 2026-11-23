@@ -26,6 +26,9 @@ def reserve_card_quote(*, order_id: str, user_id: int, brand_id: int, card_id: i
         order_id=order_id, user_id=user_id, brand_id=brand_id,
         status__in=[Order.OrderStatus.PENDING, Order.OrderStatus.AWAITING_PAYMENT],
     )
+    from apps.orders.renewal import is_renewal_order, RENEWAL_UNAVAILABLE
+    if is_renewal_order(order):
+        raise QuoteUnavailable(RENEWAL_UNAVAILABLE)
     card = PaymentCard.objects.select_for_update().get(pk=card_id, brand_id=brand_id, is_active=True)
     confirmed = Payment.objects.filter(order=order, status=Payment.PaymentStatus.CONFIRMED).aggregate(
         amount=Sum('amount'))['amount'] or Decimal('0')
@@ -88,7 +91,8 @@ def paid_gift_link(voucher: GiftVoucher) -> str | None:
 @transaction.atomic
 def issue_paid_gift(*, order_id: int) -> GiftVoucher | None:
     order = Order.objects.select_for_update().select_related('brand').get(pk=order_id)
-    if order.order_type != Order.OrderType.GIFT or order.recipient_id:
+    from apps.orders.renewal import is_renewal_order
+    if is_renewal_order(order) or order.order_type != Order.OrderType.GIFT or order.recipient_id:
         return None
     if order.status not in (Order.OrderStatus.PAID, Order.OrderStatus.PROCESSING, Order.OrderStatus.COMPLETED):
         return None
@@ -124,6 +128,9 @@ def claim_gift(*, token: str, brand_id: int, user_id: int, newly_registered: boo
     if gift.claimed_by_id and gift.claimed_by_id != user_id:
         raise GiftClaimError('این کد هدیه قبلاً استفاده شده است.')
     order = Order.objects.select_for_update().get(pk=gift.order_id)
+    from apps.orders.renewal import is_renewal_order
+    if is_renewal_order(order):
+        raise GiftClaimError("این سفارش تمدید نیازمند بررسی پشتیبانی است.")
     if order.status not in (Order.OrderStatus.PAID, Order.OrderStatus.PROCESSING, Order.OrderStatus.COMPLETED):
         raise GiftClaimError('پرداخت این هدیه هنوز تأیید نشده است.')
     if order.user_id == user_id:

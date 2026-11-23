@@ -52,14 +52,15 @@ def _wallet_for(*, user_id: int, brand_id: int) -> Wallet:
     return Wallet.objects.select_for_update().get(pk=wallet.pk)
 
 
-def _update_reward_account(*, user_id: int, brand_id: int, earned_points: Decimal = Decimal("0")) -> RewardAccount:
+def _update_reward_account(*, user_id: int, brand_id: int, earned_points: Decimal = Decimal("0"), earned_profit: Decimal = Decimal("0")) -> RewardAccount:
     account, _ = RewardAccount.objects.select_for_update().get_or_create(
         user_id=user_id, brand_id=brand_id
     )
-    if earned_points:
+    if earned_points or earned_profit:
         account.lifetime_points = F("lifetime_points") + earned_points
-        account.save(update_fields=["lifetime_points", "updated_at"])
-        account.refresh_from_db(fields=["lifetime_points", "liquid_points", "updated_at"])
+        account.lifetime_profit = F("lifetime_profit") + earned_profit
+        account.save(update_fields=["lifetime_points", "lifetime_profit", "updated_at"])
+        account.refresh_from_db(fields=["lifetime_points", "lifetime_profit", "liquid_points", "updated_at"])
     outstanding = ReferralReward.objects.filter(
         user_id=user_id,
         brand_id=brand_id,
@@ -322,20 +323,18 @@ def activate_challenge_from_payment(*, payment_id: int) -> UserChallenge:
         from zoneinfo import ZoneInfo
         from django.utils import timezone as tz
         end = tz.localtime(challenge.ends_at, ZoneInfo(challenge.program.brand.timezone))
-        end_label = jalali_date(end, time=True)
+        end_label = jalali_date(end, time=True, tz=ZoneInfo(challenge.program.brand.timezone))
         _queue_once(
             user=challenge.user, brand_id=challenge.brand_id,
             notification_type="custom", dedupe_key=f"challenge-start:{challenge.pk}",
             text=(
-                f"✅ چالش {escape(challenge.program.name)} شروع شد!\n"
-                f"زمان چالش {persian_number(challenge.program.duration_days)} روز کامل از الان شروع شد!\n"
+                f"🎖 چالش {escape(challenge.program.name)} شروع شد!\n"
+                f"تارگت شما معرفی موفق {persian_number(challenge.target_referrals)} نفر در مدت زمان "
+                f"{persian_number((challenge.ends_at - challenge.starts_at).days)} روز کامل است!\n"
                 f"زمان پایان: {end_label}\n\n"
-                "👨🏾‍⚕️<b>نکته مهم:</b>\n"
-                "یادآوری می‌شود شما در ماه اول می‌توانید <b>فقط ۶ نفر</b> را دعوت کنید!\n"
-                "به‌واسطه این سیستم دیر یا زود، برای همیشه دریافت خدمات ما برای شما رایگان می‌شود!\n"
-                "<b>در نتیجه</b>\n"
-                "<b>لینک معرف خود را فقط در اختیار عزیزان و افراد مطمئن قرار دهید</b> "
-                "و از انتشار عمومی آن خودداری نمایید🙏\n\n"
+                "👨🏾‍⚕️<b>نکته اخلاقی بسیار مهم:</b>\n"
+                "🦠با این سیستم دیر یا زود شما اشتراک دایمی رایگان دریافت خواهید کرد,این چالش فقط برای سرعت بخشیدن به این مسیر طراحی شده.\n"
+                "پس لطفا <b>لینک معرف خودتان را فقط و فقط در اختیار اطرافیان مطمئن قرار دهید</b> و از انتشار عمومی آن خودداری نمایید🙏🏾\n\n"
                 "👇🏾همین الان شروع کن:"
             ),
             buttons_data=[
@@ -344,7 +343,11 @@ def activate_challenge_from_payment(*, payment_id: int) -> UserChallenge:
             ],
             metadata={"challenge_id": challenge.pk, "event": "challenge_started"},
         )
-    transaction.on_commit(notify)
+    from apps.bot.operational import queue_operational_event
+    queue_operational_event(brand_id=challenge.brand_id, dedupe_key=f"challenge-start:{challenge.pk}",
+                            text=f"🎖 شروع چالش {challenge.program.name}\nآیدی کاربر: {challenge.user.telegram_id}\nتارگت: {challenge.target_referrals}")
+    # Persist the outbox before committing activation.
+    notify()
     return challenge
 
 
@@ -443,8 +446,8 @@ def maybe_record_challenge_referral(*, referral: Referral, order: Order, at=None
             )
             .filter(
                 confirmed_total__gte=F("final_price"),
-                paid_at__lte=now,
             )
+            .filter(Q(paid_at__lt=now) | Q(paid_at=now, pk__lt=order.pk))
             .exists()
         )
         if had_prior_completed_purchase:
@@ -514,6 +517,10 @@ def maybe_record_challenge_referral(*, referral: Referral, order: Order, at=None
 
 @transaction.atomic
 def settle_challenge(*, challenge_id: int, force_success: bool = False) -> UserChallenge:
+    # Purchase rewards lock ReferralProgram before Referral and UserChallenge.
+    # Take that same coordinator lock on the expiry path before locking the challenge.
+    brand_id = UserChallenge.objects.values_list("brand_id", flat=True).get(pk=challenge_id)
+    ReferralProgram.objects.select_for_update().filter(brand_id=brand_id).first()
     challenge = (
         UserChallenge.objects.select_for_update(of=("self",))
         .select_related("program", "tier")
@@ -528,6 +535,8 @@ def settle_challenge(*, challenge_id: int, force_success: bool = False) -> UserC
     if not success and (not challenge.ends_at or now < challenge.ends_at):
         raise ChallengeError("مهلت چالش هنوز تمام نشده است.")
 
+    # Follow the same account -> wallet lock order as ordinary pill cash-out.
+    _update_reward_account(user_id=challenge.user_id, brand_id=challenge.brand_id)
     wallet = _wallet_for(user_id=challenge.user_id, brand_id=challenge.brand_id)
     _release_frozen_entry(challenge=challenge, wallet=wallet)
     events = list(
@@ -560,6 +569,8 @@ def settle_challenge(*, challenge_id: int, force_success: bool = False) -> UserC
         _update_reward_account(
             user_id=challenge.user_id, brand_id=challenge.brand_id,
             earned_points=Decimal(len(events)),
+            earned_profit=sum((max(event.order.final_price - event.order.upstream_cost_snapshot, Decimal("0"))
+                               for event in events), Decimal("0")),
         )
         cash_out_completed_pills(user_id=challenge.user_id, brand_id=challenge.brand_id)
     challenge.status = UserChallenge.Status.SUCCEEDED if success else UserChallenge.Status.FAILED
@@ -568,26 +579,32 @@ def settle_challenge(*, challenge_id: int, force_success: bool = False) -> UserC
     challenge.save(update_fields=["status", "reward_amount", "settled_at", "updated_at"])
     from apps.bot.analytics import record_event
     record_event(user_id=challenge.user_id, brand_id=challenge.brand_id, event="challenge_settled", value=challenge.status, metadata={"challenge_id": challenge.pk, "target": challenge.target_referrals, "progress": challenge.successful_referrals, "entry_returned": str(challenge.entry_amount), "reward": str(challenge.reward_amount)}, dedupe_key=f"challenge-settled:{challenge.pk}")
-    def notify_end():
-        from .tasks import _queue_once
-        if success:
-            result = (f"شما چالش را با موفقیت به اتمام رساندید و "
-                      f"{len(events)} قرص پراپزینو دریافت کردید.")
-        else:
-            result = ("شما موفق به اتمام کامل چالش نشدید و امتیاز عادی "
-                      "از معرفی‌های موفق خود دریافت کردید.\n"
-                      "شما همچنان می‌توانید با کمی معرفی بیشتر به مرحله "
-                      "رایگان شدن دائمی خدمات برسید.")
-        _queue_once(
-            user=challenge.user, brand_id=challenge.brand_id,
-            notification_type="custom", dedupe_key=f"challenge-ended:{challenge.pk}",
-            text=(f"چالش {escape(challenge.program.name)} شما به اتمام رسید.\n"
-                  f"{result}\n"
-                  f"مبلغ ورودی فیریز شده چالش {challenge.program.name} "
-                  "به امتیازات نقد شما واریز شد."),
-            buttons_data=[[{"text": "💊 امتیازات من", "callback_data": "rewards"}]],
-            metadata={"challenge_id": challenge.pk, "event": "challenge_settled"},
-        )
-    transaction.on_commit(notify_end)
+    # Persist the end notice atomically with wallet and reward settlement.
+    queue_challenge_end_notification(challenge)
+    from apps.bot.operational import queue_operational_event
+    queue_operational_event(brand_id=challenge.brand_id, dedupe_key=f"challenge-ended:{challenge.pk}",
+                            text=f"🏁 پایان چالش {challenge.program.name}\nآیدی کاربر: {challenge.user.telegram_id}\nمعرفی موفق: {challenge.successful_referrals}/{challenge.target_referrals}\nنتیجه: {'موفق' if success else 'ناموفق'}")
     _update_reward_account(user_id=challenge.user_id, brand_id=challenge.brand_id)
     return challenge
+
+
+def queue_challenge_end_notification(challenge):
+    from .tasks import _queue_once
+    from .notifications import persian_number
+    name = escape(challenge.program.name)
+    if challenge.status == UserChallenge.Status.SUCCEEDED:
+        result = ("شما چالش را با موفقیت به اتمام رساندید و "
+                  f"{persian_number(challenge.successful_referrals)} قرص پراپزینو دریافت کردید.")
+    elif challenge.status == UserChallenge.Status.FAILED:
+        result = ("شما موفق به اتمام کامل چالش نشدید و از معرفی‌های موفق خود امتیاز دریافت کردید.\n"
+                  "شما همچنان می‌توانید با کمی معرفی بیشتر به مرحله رایگان شدن دائمی خدمات برسید.")
+    else:
+        return False
+    return _queue_once(
+        user=challenge.user, brand_id=challenge.brand_id,
+        notification_type="custom", dedupe_key=f"challenge-ended:{challenge.pk}",
+        text=(f"چالش {name} شما به اتمام رسید.\n{result}\n"
+              f"مبلغ ورودی فیریز شده چالش {name} به امتیازات نقد شما واریز شد."),
+        buttons_data=[[{"text": "💊 امتیازات من", "callback_data": "rewards"}]],
+        metadata={"challenge_id": challenge.pk, "event": "challenge_settled"},
+    )

@@ -10,6 +10,7 @@ from django.db.models import F, Sum
 from django.utils import timezone
 
 from apps.orders.models import (
+    CardTransferQuote,
     Coupon,
     CouponUsage,
     Order,
@@ -17,6 +18,8 @@ from apps.orders.models import (
     Wallet,
     WalletTransaction,
 )
+
+from apps.orders.pricing import checkout_rounded_credit
 
 
 class WalletCheckoutError(Exception):
@@ -68,14 +71,6 @@ def available_purchase_credit(*, user_id, brand_id, currency):
     if not wallet:
         return Decimal("0")
     return checkout_rounded_credit(spendable_wallet_balance(wallet), currency)
-
-
-def checkout_rounded_credit(amount, currency):
-    """Return usable credit without spending fractional thousand-toman balances."""
-    value = max(Decimal(str(amount)), Decimal("0"))
-    if currency in ("T", "IRT"):
-        return (value // Decimal("1000")) * Decimal("1000")
-    return value
 
 
 @transaction.atomic
@@ -134,6 +129,9 @@ def pay_order_with_wallet(
     except Order.DoesNotExist as exc:
         raise WalletCheckoutError("Order was not found") from exc
 
+    from apps.orders.renewal import is_renewal_order, RENEWAL_UNAVAILABLE
+    if is_renewal_order(order):
+        raise WalletCheckoutError(RENEWAL_UNAVAILABLE)
     confirmed_payments = Payment.objects.filter(
         order=order, status=Payment.PaymentStatus.CONFIRMED
     )
@@ -157,6 +155,10 @@ def pay_order_with_wallet(
         raise WalletCheckoutError("Order cannot be paid in its current state")
     if not order.use_wallet_credit:
         raise WalletCheckoutError("Wallet credit is disabled for this order")
+    # The order lock is shared with reserve_card_quote and receipt recording.
+    # Never change the outstanding amount after a bank quote was issued.
+    if CardTransferQuote.objects.filter(order=order).exists():
+        raise WalletCheckoutError("Card transfer amount already issued")
     from apps.subscriptions.policy import temporary_duration_blocked
     if temporary_duration_blocked(order.plan):
         raise WalletCheckoutError("Requested duration is temporarily unavailable")
@@ -170,9 +172,8 @@ def pay_order_with_wallet(
     if wallet.currency != order.currency:
         raise WalletCheckoutError("Wallet currency does not match order currency")
 
-    amount_to_apply = min(
-        checkout_rounded_credit(spendable_wallet_balance(wallet), order.currency),
-        remaining_due,
+    amount_to_apply = checkout_rounded_credit(
+        spendable_wallet_balance(wallet), order.currency, due=remaining_due,
     )
     if not allow_partial and amount_to_apply < remaining_due:
         raise WalletCheckoutError("Insufficient wallet balance")

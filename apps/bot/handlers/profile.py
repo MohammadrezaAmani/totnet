@@ -164,46 +164,12 @@ class ProfileHandler(BaseHandler):
                 {"text": "📍 استان محل زندگی", "callback_data": "edit_locations"},
             ],
             [
-                {"text": "⚪ جنسیت (اختیاری)", "callback_data": "edit_gender"},
                 {"text": "📱 دستگاه‌ها", "callback_data": "edit_device"},
             ],
             [{"text": "🔙 بازگشت", "callback_data": "my_profile"}],
         ])
 
         await self._render(callback, text, keyboard)
-        await callback.answer()
-
-    GENDER_LABELS = {
-        "female": "زن", "male": "مرد", "other": "سایر",
-        "undisclosed": "ترجیح می‌دهم نگویم",
-    }
-
-    async def show_gender_options(self, callback):
-        await self._render(callback, "⚪ جنسیت (اختیاری):",
-            self.create_keyboard([
-                [{"text": label, "callback_data": f"set_gender_{key}"}]
-                for key, label in self.GENDER_LABELS.items()
-            ] + [[{"text": "🔙 بازگشت", "callback_data": "edit_profile"}]]))
-        await callback.answer()
-
-    async def set_gender(self, callback, gender):
-        if gender not in self.GENDER_LABELS:
-            await callback.answer("انتخاب نامعتبر است.", show_alert=True)
-            return
-        user, _ = await self.get_or_create_user(callback.from_user)
-        profile, _ = await UserProfile.objects.aget_or_create(user=user)
-        profile.gender = gender
-        await profile.asave(update_fields=["gender", "updated_at"])
-        from apps.referrals.services import grant_profile_completion_pill
-        remaining = await sync_to_async(grant_profile_completion_pill)(
-            user_id=user.pk, brand_id=self.brand.pk
-        )
-        await self.update_user_state(user, BotState.StateType.MAIN_MENU)
-        text = _profile_pill_message(remaining) if remaining is not None else "✅ انتخاب شما ذخیره شد."
-        await self._render(callback, text, self.create_keyboard([
-            [{"text": "👤 پروفایل من", "callback_data": "my_profile"}],
-            [{"text": "🏠 منوی اصلی", "callback_data": "main_menu"}],
-        ]))
         await callback.answer()
 
     async def show_device_options(self, callback):
@@ -389,18 +355,6 @@ class ProfileHandler(BaseHandler):
             return
         from apps.referrals.services import grant_profile_completion_pill
 
-        profile = await UserProfile.objects.filter(user=user).afirst()
-        if state.state_data.get("completion_flow") and not (profile and profile.gender):
-            await self.update_user_state(user, BotState.StateType.PROFILE_EDIT, {"completion_flow": False, "step": "gender"})
-            await self.send_message_with_keyboard(
-                message.chat.id,
-                "⚪ برای پایان تکمیل پروفایل یک گزینه انتخاب کنید:",
-                self.create_keyboard([
-                    [{"text": label, "callback_data": f"set_gender_{key}"}]
-                    for key, label in self.GENDER_LABELS.items()
-                ]),
-            )
-            return
         remaining = await sync_to_async(grant_profile_completion_pill)(
             user_id=user.pk, brand_id=self.brand.pk
         )

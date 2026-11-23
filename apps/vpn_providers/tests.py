@@ -23,7 +23,7 @@ class VPNProviderFactoryTests(SimpleTestCase):
         self.assertTrue(connectix.provision)
         self.assertTrue(connectix.reconcile)
         self.assertTrue(connectix.sync_status)
-        self.assertFalse(connectix.sync_usage)
+        self.assertTrue(connectix.sync_usage)
         self.assertFalse(connectix.renew)
         self.assertFalse(connectix.suspend)
         self.assertFalse(capabilities_for("marzban").provision)

@@ -59,7 +59,7 @@ def audience_users(brand_id, audience="all"):
         has_device = Exists(profiles.filter(
             Q(devices__0__isnull=False) | (Q(device_type__isnull=False) & ~Q(device_type=""))
         ))
-        complete = Exists(profiles.filter(~Q(living_location=""), ~Q(gender="")))
+        complete = Exists(profiles.filter(~Q(living_location="")))
         users = users.alias(has_device=has_device, full_profile=complete)
         initial = (Q(full_name__isnull=False) & ~Q(full_name="") &
                    Q(phone_number__isnull=False) & ~Q(phone_number="") & Q(has_device=True))
@@ -230,7 +230,7 @@ def run_notification_rules(limit=500):
                 # where rewards are disabled). Do not keep nagging that user.
                 if profile.profile_reward_granted_at or (
                     user.full_name and user.birth_date and user.phone_number
-                    and profile.living_location and profile.gender
+                    and profile.living_location
                 ):
                     continue
             action = rule.button_action or {

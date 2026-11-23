@@ -542,3 +542,16 @@ class SupportAutomation(models.Model):
     class Meta:
         db_table = "support_automations"
         unique_together = ["brand", "name"]
+
+
+class UsefulContentMessage(models.Model):
+    """An ordered Telegram message belonging to a brand-scoped lesson."""
+
+    lesson = models.ForeignKey(UsefulContent, on_delete=models.CASCADE, related_name="messages")
+    position = models.PositiveIntegerField()
+    payload = models.JSONField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["position", "pk"]
+        constraints = [models.UniqueConstraint(fields=["lesson", "position"], name="academy_message_position_uniq")]

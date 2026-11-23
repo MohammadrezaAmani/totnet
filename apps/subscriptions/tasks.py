@@ -36,6 +36,12 @@ def provision_paid_order(order_pk: int):
         logger.warning("Provisioning skipped: order %s is not fully paid", order.pk)
         return False
 
+    from apps.orders.renewal import is_renewal_order
+    if is_renewal_order(order):
+        Order.objects.filter(pk=order.pk).update(admin_notes="Paid renewal requires manual provider review; do not create a new account.")
+        Subscription.objects.filter(order=order, status=Subscription.SubscriptionStatus.PENDING).update(
+            provisioning_state="needs_review", provisioning_error_code="renewal_unsupported", provisioning_retryable=False)
+        return False
     now = timezone.now()
     with transaction.atomic():
         subscription = (
@@ -148,6 +154,9 @@ def provision_paid_order(order_pk: int):
             provisioning_error="",
             provisioning_retryable=False,
         )
+        from apps.bot.operational import queue_operational_event
+        queue_operational_event(brand_id=order.brand_id, dedupe_key=f"subscription-active:{subscription.pk}",
+                                text=f"✅ اشتراک فعال شد\nسفارش: {order.order_number}\nآیدی کاربر: {subscription.owner.telegram_id}")
         if order.order_type == Order.OrderType.GIFT:
             from apps.orders.gift_delivery import queue_ready_gift_details
             queue_ready_gift_details(order_id=order.pk)

@@ -29,6 +29,9 @@ async def provision_order_subscription(order_id: int) -> Subscription | None:
     order = await Order.objects.select_related(
         "brand", "user", "recipient", "plan", "plan__vpn_provider"
     ).aget(pk=order_id)
+    from apps.orders.renewal import is_renewal_order
+    if is_renewal_order(order):
+        return None
     subscription = await Subscription.objects.filter(order=order).select_related(
         "vpn_provider", "plan", "owner"
     ).afirst()
@@ -400,6 +403,10 @@ async def provision_connectix_subscription(subscription: Subscription) -> bool:
         remote_account.last_error = ""
         await remote_account.asave()
         subscription.subscription_url = record.subscription_link
+        from apps.subscriptions.usage import connectix_consumption_gb
+        used = connectix_consumption_gb(record.used_traffic, provider.configuration or {})
+        if used is not None:
+            subscription.traffic_used_gb = used
         subscription.connectix_username = record.username or username
         # The upstream account is authoritative when it returns a password.
         # Blank responses must not erase the generated (or previously saved) one.
@@ -413,6 +420,7 @@ async def provision_connectix_subscription(subscription: Subscription) -> bool:
         await subscription.asave(
             update_fields=[
                 "subscription_url",
+                "traffic_used_gb",
                 "connectix_username",
                 "connectix_password",
                 "status",

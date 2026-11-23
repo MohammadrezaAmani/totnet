@@ -77,7 +77,7 @@ CONNECTIX_DELIVERY_INSTRUCTIONS = (
 )
 
 
-def connectix_account_message(subscription):
+def connectix_account_message(subscription, *, subscription_url=None):
     """Single Telegram HTML template for ready Connectix credentials."""
     from html import escape
     plan = subscription.plan
@@ -93,4 +93,9 @@ def connectix_account_message(subscription):
         "",
         CONNECTIX_DELIVERY_INSTRUCTIONS,
     ]
+    if subscription_url is not None:
+        lines[-1] = ("🔬شما اشتراک اپلیکیشن کانکتیکس دریافت کردید و برای دریافت حداکثر کیفیت "
+                     "توصیه اصلی ما نصب و استفاده از اشتراک داخل همین برنامه است.")
+        lines.extend(["", "🔗ساب / کانفیگ جهت استفاده در برنامه های V2RAY :", "",
+                      escape(subscription_url)])
     return "\n".join(lines)

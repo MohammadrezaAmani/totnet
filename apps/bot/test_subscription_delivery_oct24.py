@@ -36,20 +36,19 @@ class ConnectixDeliveryTests(SimpleTestCase):
         subscription = SimpleNamespace(
             pk=15, display_name="آیفون خودم", connectix_username="test-user",
             connectix_password="pass-123", subscription_url="https://example.test/v2ray",
-            plan=SimpleNamespace(name="Plan"),
+            plan=SimpleNamespace(name="Plan", service_category="normal", get_service_category_display=lambda: "نرمال", plan_type="volume_based", traffic_limit_gb=30, max_users=1, duration_value=1, duration_unit="months", gift_days=0),
         )
         async_to_sync(handler.send_connectix_config)(callback, subscription, None)
         text = bot.send_message.await_args.args[1]
         self.assertIn("🔑 رمز عبور", text)
-        self.assertIn("با این نام کاربری و رمز عبور وارد برنامه ما،کانکتیکس شوید", text)
+        self.assertIn("شما اشتراک اپلیکیشن کانکتیکس دریافت کردید", text)
         self.assertIn("pass-123", text)
-        self.assertIn("V2Ray", text)
+        self.assertIn("V2RAY", text)
         self.assertIn("https://example.test/v2ray", text)
         keyboard = bot.send_message.await_args.kwargs["reply_markup"]
         callbacks = [button["callback_data"] for row in keyboard for button in row]
-        self.assertEqual(callbacks, ["rename_subscription_15", "main_menu",
-                                     "useful_content", "useful_category_install",
-                                     "useful_category_downloads"])
+        self.assertEqual(callbacks, ["rename_subscription_15", "useful_category_downloads",
+                                     "useful_category_install", "useful_content", "main_menu"])
         self.assertEqual(keyboard[0][0]["style"], "success")
         bot.send_photo.assert_awaited_once()
         # The menu must be the last bot message, below the QR photo.

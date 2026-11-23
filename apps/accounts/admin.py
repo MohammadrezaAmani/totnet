@@ -199,7 +199,7 @@ class ProfileProgressFilter(admin.SimpleListFilter):
             Q(devices__0__isnull=False) | (Q(device_type__isnull=False) & ~Q(device_type=""))
         ))
         fully_completed = Exists(profiles.filter(
-            ~Q(living_location=""), ~Q(gender=""),
+            ~Q(living_location=""),
         ))
         queryset = queryset.alias(has_device=has_device, has_full_profile=fully_completed)
         initial = (Q(full_name__isnull=False) & ~Q(full_name="") &

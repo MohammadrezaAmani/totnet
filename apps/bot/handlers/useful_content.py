@@ -6,6 +6,8 @@ from html import escape
 from urllib.parse import urlparse
 
 from aiogram.types import FSInputFile
+from aiogram.exceptions import TelegramAPIError
+from apps.support.academy import send_message as send_academy_message
 from asgiref.sync import sync_to_async
 from django.conf import settings
 
@@ -60,68 +62,41 @@ class UsefulContentHandler(BaseHandler):
             rows,
         )
 
-    async def show_category(self, callback, category):
+    async def show_category(self, callback, category, page=1):
         if category not in self.CATEGORY_LABELS:
             await callback.answer("دسته‌بندی معتبر نیست.", show_alert=True)
             return
+        page = max(1, page)
+        size = 15
+        qs = UsefulContent.objects.filter(brand=self.brand, category=category, is_active=True).order_by("display_order", "title", "pk")
+        rows = []
         if category == UsefulContent.Category.DOWNLOADS:
-            await self._render(
-                callback,
-                self.CATEGORY_LABELS[category],
-                [
-                    [
-                        {
-                            "text": "۱. دریافت اپلیکیشن اصلی ما(کانکتیکس)",
-                            "callback_data": "academy_app_connectix",
-                        }
-                    ],
-                    [
-                        {
-                            "text": "۲. دریافت سایر اپلیکیشن‌های کاربردی",
-                            "callback_data": "academy_other_apps",
-                            "style": "primary",
-                        }
-                    ],
-                    [{"text": "🔙 بازگشت", "callback_data": "useful_content"}],
-                ],
-            )
-            return
-        items = [
-            item
-            async for item in UsefulContent.objects.filter(
-                brand=self.brand, category=category, is_active=True
-            ).order_by("display_order", "title")
-        ]
-        rows = [
-            [{"text": item.title[:100], "callback_data": f"useful_item_{item.pk}"}]
-            for item in items[:60]
-        ]
+            # Preserve installed-app navigation, but do not expose empty groups.
+            if await qs.filter(app_family="connectix").aexists():
+                rows.append([{"text": "دریافت اپلیکیشن اصلی (کانکتیکس)", "callback_data": "academy_app_connectix"}])
+            if await qs.exclude(app_family__in=["", "connectix"]).aexists():
+                rows.append([{"text": "سایر اپلیکیشن‌ها", "callback_data": "academy_other_apps"}])
+            qs = qs.filter(app_family="")
+        items = [item async for item in qs[(page-1)*size:page*size+1]]
+        rows.extend([[{"text": item.title[:70], "callback_data": f"useful_item_{item.pk}"}] for item in items[:size]])
+        if page > 1:
+            rows.append([{"text": "◀️ قبلی", "callback_data": f"useful_category_{category}:{page-1}"}])
+        if len(items) > size:
+            rows.append([{"text": "بعدی ▶️", "callback_data": f"useful_category_{category}:{page+1}"}])
+        text = self.CATEGORY_LABELS[category]
+        if not rows:
+            text += "\n\nهنوز محتوایی برای این بخش ثبت نشده است."
         rows.append([{"text": "🔙 بازگشت", "callback_data": "useful_content"}])
-        text = (
-            self.CATEGORY_LABELS[category]
-            + "\n\n"
-            + (
-                "مورد موردنظر را انتخاب کنید:"
-                if items
-                else "هنوز محتوایی برای این بخش ثبت نشده است."
-            )
-        )
         await self._render(callback, text, rows)
 
     async def show_other_apps(self, callback):
+        available = {key async for key in UsefulContent.objects.filter(
+            brand=self.brand, category="downloads", is_active=True
+        ).values_list("app_family", flat=True).distinct()}
         rows = [
             [{"text": self.APP_LABELS[key], "callback_data": f"academy_app_{key}"}]
-            for key in ("v2rayng", "happ")
+            for key in self.APP_LABELS if key != "connectix" and key in available
         ]
-        legacy = UsefulContent.objects.filter(
-            brand=self.brand, category="downloads", app_family="", is_active=True
-        ).order_by("display_order", "title")
-        rows.extend(
-            [
-                [{"text": item.title[:100], "callback_data": f"useful_item_{item.pk}"}]
-                async for item in legacy[:40]
-            ]
-        )
         rows.append(
             [{"text": "🔙 بازگشت", "callback_data": "useful_category_downloads"}]
         )
@@ -201,7 +176,8 @@ class UsefulContentHandler(BaseHandler):
 
     def _environment_link(self, item):
         if (
-            item.app_family == "connectix"
+            not item.download_url
+            and item.app_family == "connectix"
             and item.platform == "linux"
             and self.brand.bot_token == settings.TELEGRAM_BOT_TOKEN
             and settings.CONNECTIX_LINUX_DOWNLOAD_URL
@@ -222,7 +198,7 @@ class UsefulContentHandler(BaseHandler):
             lines.extend(["", escape(item.content[:2300])])
         rows = []
         if self._safe_public_url(item.download_url):
-            lines.extend(["", "🔗 لینک دریافت:", item.download_url])
+            lines.extend(["", "🔗 لینک دریافت:", escape(item.download_url)])
             rows.append([{"text": "🔗 دریافت از لینک", "url": item.download_url}])
         if item.platform not in {"iphone", "macos"} and (
             item.app_family or item.file or item.installer_url or item.telegram_file_id
@@ -237,6 +213,14 @@ class UsefulContentHandler(BaseHandler):
             )
         rows.append([{"text": "🔙 بازگشت", "callback_data": self._item_back(item)}])
         await self._render(callback, "\n".join(lines), rows)
+        # A lesson may contain any number of independently stored Telegram messages.
+        # Navigation stays in the original menu rather than being attached to media.
+        async for block in item.messages.all():
+            try:
+                await send_academy_message(self.bot, callback.message.chat.id, block.payload)
+            except (TelegramAPIError, ValueError):
+                logger.exception("Academy message delivery failed: lesson=%s message=%s", item.pk, block.pk)
+                await self.bot.send_message(callback.message.chat.id, "این پیام در دسترس نیست.")
 
     async def send_installer(self, callback, item_id):
         item = await self._item(item_id)
@@ -246,7 +230,7 @@ class UsefulContentHandler(BaseHandler):
             )
             return
         item.download_url = self._environment_link(item)
-        environment_file_id = self._environment_file_id(item)
+        environment_file_id = self._environment_file_id(item) if not item.telegram_file_id else ""
         await callback.answer("📥 در حال آماده‌سازی فایل…")
         try:
             if environment_file_id or item.telegram_file_id:

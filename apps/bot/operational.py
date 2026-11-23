@@ -54,12 +54,16 @@ def queue_confirmed_payment_event(*, payment_id: int):
     from apps.referrals.models import UserChallenge
     payment = Payment.objects.filter(pk=payment_id, status=Payment.PaymentStatus.CONFIRMED).values(
         "brand_id", "user__telegram_id", "user__referred_by__telegram_id", "amount", "currency",
-        "order_id", "wallet_id", "payment_id",
+        "order_id", "wallet_id", "payment_id", "order__order_type", "order__notes",
     ).first()
     if payment is None:
         return False
     challenge = UserChallenge.objects.filter(entry_payment_id=payment_id).values_list("program__name", flat=True).first()
+    from types import SimpleNamespace
+    from apps.orders.renewal import is_renewal_order
+    renewal = payment["order_id"] and is_renewal_order(SimpleNamespace(order_type=payment["order__order_type"], notes=payment["order__notes"]))
     kind = (f"واریز ورودی {challenge}" if challenge else
+            "تمدید اشتراک" if renewal else
             "خرید اشتراک" if payment["order_id"] else "شارژ کیف پول" if payment["wallet_id"] else "واریز")
     return queue_operational_event(
         brand_id=payment["brand_id"],

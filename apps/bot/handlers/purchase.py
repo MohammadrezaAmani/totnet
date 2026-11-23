@@ -16,8 +16,9 @@ from django.utils import timezone
 from apps.accounts.models import User
 from apps.bot.models import BotState
 from apps.brands.models import BrandConfiguration
-from apps.orders.models import Order, Payment, PaymentCard
+from apps.orders.models import CardTransferQuote, Order, Payment, PaymentCard
 from apps.orders.services import WalletCheckoutError, cancel_unpaid_order, pay_order_with_wallet
+from apps.orders.pricing import checkout_rounded_credit
 from apps.subscriptions.models import Subscription, SubscriptionPlan
 from apps.support.models import UsefulContent
 from apps.subscriptions.catalog import get_cached_plans, is_plan_visible_in_bot
@@ -170,9 +171,6 @@ class PurchaseHandler(PlanPickerMixin, BaseHandler):
             if not can_browse:
                 await callback.answer("اشتراک پیدا نشد.", show_alert=True)
                 return
-        else:
-            state = await self.get_user_state(user)
-            source_subscription_id = (state.state_data or {}).get("renewal_browse_source")
         await self.update_user_state(
             user, BotState.StateType.PURCHASE_FLOW, {
                 "step": "service_selection", "plan_picker": None, "special_offers": False,
@@ -329,7 +327,7 @@ class PurchaseHandler(PlanPickerMixin, BaseHandler):
             },
         )
 
-        credit = min(await self.purchase_credit(user, plan.currency), max(plan.discounted_price, 0))
+        credit = await self.purchase_credit(user, plan.currency)
         text = (
             f"🛒 <b>{escape(self.CATEGORY_LABELS.get(plan.service_category, plan.get_service_category_display()))}</b>\n"
             f"📋 {compact_plan_specs(plan)}\n\n"
@@ -339,13 +337,21 @@ class PurchaseHandler(PlanPickerMixin, BaseHandler):
         if plan.discounted_price != plan.price:
             text += f"\n🔥 قیمت با تخفیف عمومی: {self.format_price(plan.discounted_price, plan.currency)}"
 
-        keyboard = self.create_keyboard([
-            [{"text": "✅ ادامه و پرداخت", "callback_data": f"purchase_plan_{plan_id}", "style": "success"}],
-            [{"text": "💰 خرید بدون استفاده از امتیازات", "callback_data": f"purchase_nocredit_{plan_id}"}],
-        [{"text": "👤 خرید برای دیگران", "callback_data": f"buy_for_other_{plan_id}"}],
-        [{"text": "👤 خرید برای دیگران بدون استفاده از امتیازات", "callback_data": f"buy_for_other_nocredit_{plan_id}"}],
-            [{"text": "🔙 بازگشت به پلن‌ها", "callback_data": back_callback}],
-        ])
+        source_id = state_data.get("renewal_browse_source")
+        if source_id:
+            rows = [
+                [{"text": "✅ ادامه و پرداخت", "callback_data": f"renew_with_plan_{source_id}_{plan_id}", "style": "success"}],
+                [{"text": "💰 خرید بدون استفاده از امتیازات", "callback_data": f"renew_nocredit_{source_id}_{plan_id}"}],
+            ]
+        else:
+            rows = [
+                [{"text": "✅ ادامه و پرداخت", "callback_data": f"purchase_plan_{plan_id}", "style": "success"}],
+                [{"text": "💰 خرید بدون استفاده از امتیازات", "callback_data": f"purchase_nocredit_{plan_id}"}],
+                [{"text": "👤 خرید برای دیگران", "callback_data": f"buy_for_other_{plan_id}"}],
+                [{"text": "👤 خرید برای دیگران بدون استفاده از امتیازات", "callback_data": f"buy_for_other_nocredit_{plan_id}"}],
+            ]
+        rows.append([{"text": "🔙 بازگشت به پلن‌ها", "callback_data": back_callback}])
+        keyboard = self.create_keyboard(rows)
 
         await self.edit_message_with_keyboard(
             callback.message.chat.id, callback.message.message_id, text, keyboard
@@ -359,6 +365,11 @@ class PurchaseHandler(PlanPickerMixin, BaseHandler):
         """Initiate purchase process"""
         user, _ = await self.get_or_create_user(callback.from_user)
 
+        state = await self.get_user_state(user)
+        source_id = (state.state_data or {}).get("renewal_browse_source")
+        if source_id and state.current_state == BotState.StateType.PURCHASE_FLOW:
+            await self.purchase_plan_for_subscription(callback, source_id, plan_id, use_wallet_credit=use_wallet_credit)
+            return
         if purchase_type == "gift":
             await self.show_plan_details(callback, plan_id)
             return
@@ -497,8 +508,8 @@ class PurchaseHandler(PlanPickerMixin, BaseHandler):
         if temporary_duration_blocked(plan):
             await callback.answer(TEMPORARILY_UNAVAILABLE_TEXT, show_alert=True)
             return
-        credit = min(max(await self.purchase_credit(user, plan.currency), 0), plan.discounted_price)
-        payable = max(plan.discounted_price - credit, 0)
+        credit = await self.purchase_credit(user, plan.currency)
+        payable = self.payable_plan_price(plan, credit)
         text = (
             "🔄 <b>تمدید همین اشتراک</b>\n\n"
             f"📋 {compact_plan_specs(plan)}\n"
@@ -520,7 +531,7 @@ class PurchaseHandler(PlanPickerMixin, BaseHandler):
         plan_id: int | None,
         *, use_wallet_credit: bool = True,
     ):
-        """Create a new order for the selected renewal plan and preserve the source owner."""
+        """Never turn renewal into a new-account purchase."""
         user, _ = await self.get_or_create_user(callback.from_user)
         try:
             subscription = (
@@ -536,106 +547,8 @@ class PurchaseHandler(PlanPickerMixin, BaseHandler):
             await callback.answer("این اشتراک هدیه هنوز توسط گیرنده دریافت نشده است.", show_alert=True)
             return
 
-        # Renewal never selects a different plan, including from stale callbacks.
-        if plan_id is not None and plan_id != subscription.plan_id:
-            await callback.answer("تمدید فقط با طرح فعلی این اشتراک امکان‌پذیر است.", show_alert=True)
-            return
-
-        if plan_id is None:
-            plan = subscription.plan
-        else:
-            try:
-                plan = await SubscriptionPlan.objects.aget(
-                    pk=plan_id,
-                    brand=self.brand,
-                    is_active=True,
-                    is_visible=True,
-                )
-            except SubscriptionPlan.DoesNotExist:
-                await callback.answer("❌ پلن انتخاب‌شده در دسترس نیست.", show_alert=True)
-                return
-
-        if (
-            not plan.is_active
-            or not plan.is_visible
-            or not await is_plan_visible_in_bot(plan, self.brand.pk)
-        ):
-            await callback.answer(
-                "❌ این پلن دیگر برای خرید فعال نیست.", show_alert=True
-            )
-            return
-
-        if temporary_duration_blocked(plan):
-            await callback.answer(TEMPORARILY_UNAVAILABLE_TEXT, show_alert=True)
-            return
-
-        recipient = (
-            subscription.owner
-            if subscription.user_id == user.pk and subscription.owner_id != user.pk
-            else None
-        )
-        order = await Order.objects.acreate(
-            brand=self.brand,
-            user=user,
-            recipient=recipient,
-            plan=plan,
-            order_type=(
-                Order.OrderType.GIFT if recipient else Order.OrderType.RENEWAL
-            ),
-            original_price=plan.price,
-            discount_amount=plan.price - plan.discounted_price,
-            final_price=plan.discounted_price,
-            currency=plan.currency,
-            use_wallet_credit=use_wallet_credit,
-            status=Order.OrderStatus.PENDING,
-            notes=(
-                f"Renewal/re-purchase requested from subscription {subscription.pk}; "
-                f"selected plan {plan.pk}."
-            ),
-        )
-
-        # The first paid checkout can start from a previously claimed/received
-        # subscription as well as the regular product catalog.
-        from apps.orders.coupons import apply_first_purchase_referral_coupon
-        await sync_to_async(apply_first_purchase_referral_coupon)(
-            brand_id=self.brand.pk, user_id=user.pk, order_id=str(order.order_id),
-        )
-        # Reload the updated totals and relations together. arefresh_from_db()
-        # invalidates foreign-key caches, and touching order.plan later from an
-        # aiogram callback otherwise runs a synchronous query in the async loop.
-        order = await Order.objects.select_related(
-            "brand", "user", "plan", "recipient"
-        ).aget(pk=order.pk)
-
-        if order.final_price <= 0:
-            queued, message = await self._queue_free_order(order)
-            await self.update_user_state(user, BotState.StateType.MAIN_MENU)
-            await self.edit_message_with_keyboard(
-                callback.message.chat.id,
-                callback.message.message_id,
-                message,
-                self.create_keyboard(
-                    [[{"text": "📱 اشتراک‌های من", "callback_data": "my_subscriptions"}]]
-                ),
-            )
-            await callback.answer(
-                "✅ درخواست ثبت شد" if queued else "❌ فعال‌سازی انجام نشد",
-                show_alert=not queued,
-            )
-            return
-
-        await self.update_user_state(
-            user,
-            BotState.StateType.PURCHASE_FLOW,
-            {
-                "step": PurchaseStep.PAYMENT_METHOD,
-                "order_id": str(order.order_id),
-                "purchase_type": "renewal_repurchase",
-                "source_subscription_id": subscription.pk,
-                "selected_plan_id": plan.pk,
-            },
-        )
-        await self.show_payment_methods(callback, order)
+        from apps.orders.renewal import RENEWAL_UNAVAILABLE
+        await callback.answer(RENEWAL_UNAVAILABLE, show_alert=True)
 
     async def _queue_free_order(self, order: Order) -> tuple[bool, str]:
         """Fulfill zero-price plans without routing them through payment screens."""
@@ -702,6 +615,9 @@ class PurchaseHandler(PlanPickerMixin, BaseHandler):
         return f"<code>{numeric}</code> {escape(unit)}"
 
     async def _order_payment_content(self, user, order):
+        from apps.orders.renewal import is_renewal_order, RENEWAL_UNAVAILABLE
+        if is_renewal_order(order):
+            return RENEWAL_UNAVAILABLE, self.get_back_keyboard("my_subscriptions")
         if order.status not in {
             Order.OrderStatus.PENDING, Order.OrderStatus.AWAITING_PAYMENT,
             Order.OrderStatus.PAID, Order.OrderStatus.PROCESSING, Order.OrderStatus.COMPLETED,
@@ -710,8 +626,14 @@ class PurchaseHandler(PlanPickerMixin, BaseHandler):
         if (order.status in {Order.OrderStatus.PENDING, Order.OrderStatus.AWAITING_PAYMENT}
                 and temporary_duration_blocked(order.plan)):
             return TEMPORARILY_UNAVAILABLE_TEXT, self.get_back_keyboard("purchase_subscription")
+        quote_issued = await CardTransferQuote.objects.filter(order_id=order.pk).aexists()
+        total_paid = await self._confirmed_order_payments(order)
         if order.status in {Order.OrderStatus.PENDING, Order.OrderStatus.AWAITING_PAYMENT}:
-            if order.use_wallet_credit and await self.purchase_credit(user, order.currency) > 0:
+            if (order.use_wallet_credit and not quote_issued
+                    and checkout_rounded_credit(
+                        await self.purchase_credit(user, order.currency),
+                        order.currency, due=order.final_price - total_paid,
+                    ) > 0):
                 try:
                     await sync_to_async(pay_order_with_wallet)(
                         order_id=str(order.order_id), user_id=user.pk,
@@ -759,7 +681,7 @@ class PurchaseHandler(PlanPickerMixin, BaseHandler):
             {"step": PurchaseStep.PAYMENT_METHOD, "order_id": str(order.order_id)},
         )
         keyboard = await self._payment_methods_keyboard(user, order)
-        if not order.coupon_code:
+        if not order.coupon_code and not quote_issued:
             keyboard.inline_keyboard.insert(0, [types.InlineKeyboardButton(
                 text="🎟 ثبت کد تخفیف", callback_data=f"purchase_coupon_{order.order_id}"
             )])
@@ -860,8 +782,10 @@ class PurchaseHandler(PlanPickerMixin, BaseHandler):
         total_paid = await self._confirmed_order_payments(order)
         remaining_due = max(order.final_price - total_paid, 0)
         wallet_amount = (
-            min(await self.purchase_credit(user, order.currency), remaining_due)
-            if order.use_wallet_credit else 0
+            checkout_rounded_credit(await self.purchase_credit(user, order.currency),
+                                    order.currency, due=remaining_due)
+            if (order.use_wallet_credit and not await CardTransferQuote.objects.filter(
+                order_id=order.pk).aexists()) else 0
         )
         if wallet_amount > 0:
             wallet_label = (
@@ -952,6 +876,7 @@ class PurchaseHandler(PlanPickerMixin, BaseHandler):
             messages = {
                 "Order was not found": "❌ سفارش یافت نشد.",
                 "Insufficient wallet balance": "❌ موجودی کیف پول کافی نیست.",
+                "Card transfer amount already issued": "مبلغ کارت‌به‌کارت قبلاً مشخص شده است.",
                 "Wallet currency does not match order currency": "❌ ارز کیف پول با سفارش یکسان نیست.",
                 "Wallet is unavailable": "❌ کیف پول در دسترس نیست.",
                 "Requested duration is temporarily unavailable": TEMPORARILY_UNAVAILABLE_TEXT,
@@ -1022,6 +947,10 @@ class PurchaseHandler(PlanPickerMixin, BaseHandler):
         ).afirst()
         if not order or max(order.final_price - await self._confirmed_order_payments(order), 0) <= 0:
             await callback.answer("این سفارش قابل پرداخت نیست.", show_alert=True)
+            return
+        from apps.orders.renewal import is_renewal_order, RENEWAL_UNAVAILABLE
+        if is_renewal_order(order):
+            await callback.answer(RENEWAL_UNAVAILABLE, show_alert=True)
             return
         if temporary_duration_blocked(order.plan):
             await callback.answer(TEMPORARILY_UNAVAILABLE_TEXT, show_alert=True)
@@ -1225,6 +1154,8 @@ class PurchaseHandler(PlanPickerMixin, BaseHandler):
             order = Order.objects.select_for_update().get(
                 order_id=order_id, user_id=user_id, brand_id=brand_id,
             )
+            # Existing bank quotes may have already been paid. Preserve receipt
+            # submission for manual reconciliation; new renewal quotes are blocked.
             if order.status not in (Order.OrderStatus.PENDING, Order.OrderStatus.AWAITING_PAYMENT):
                 raise ValueError("سفارش دیگر برای پرداخت فعال نیست.")
             if Payment.objects.filter(order=order, payment_method=Payment.PaymentMethod.CARD_TRANSFER,
