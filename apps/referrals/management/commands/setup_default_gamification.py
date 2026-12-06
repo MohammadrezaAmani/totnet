@@ -10,6 +10,7 @@ from apps.brands.models import Brand
 from apps.referrals.models import (
     Achievement,
     ChallengeProgram,
+    ChallengeTier,
     ReferralLevel,
     ReferralProgram,
     RewardBoxCapacity,
@@ -22,6 +23,7 @@ from apps.referrals.services import (
 )
 from apps.subscriptions.models import SubscriptionPlan
 from apps.vpn_providers.models import VPNProvider
+
 
 DEFAULT_LEVELS = (
     {
@@ -204,8 +206,7 @@ class Command(BaseCommand):
                 # New brands configure terms, rates and tiers explicitly in admin.
                 # Do not mint a challenge or default entry fees on setup.
                 ChallengeProgram.objects.get_or_create(
-                    brand=brand,
-                    defaults={"name": "پراپزینو", "is_active": False},
+                    brand=brand, defaults={"name": "پراپزینو", "is_active": False},
                 )
             configured += 1
             self.stdout.write(

@@ -10,8 +10,8 @@ from aiogram.exceptions import (
     TelegramRetryAfter,
 )
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
-from asgiref.sync import sync_to_async
 from django.conf import settings
+from asgiref.sync import sync_to_async
 
 logger = logging.getLogger(__name__)
 
@@ -66,7 +66,6 @@ class BroadcastSubscriber:
                         if not (1 <= delay_seconds <= 86400):
                             raise ValueError("Invalid message deletion interval")
                         from apps.orders.tasks import delete_transient_payment_message
-
                         await sync_to_async(
                             delete_transient_payment_message.apply_async,
                             thread_sensitive=False,
@@ -79,10 +78,7 @@ class BroadcastSubscriber:
                             countdown=delay_seconds,
                         )
                     except Exception:
-                        logger.exception(
-                            "Could not enqueue payment message deletion for brand %s",
-                            self.brand_id,
-                        )
+                        logger.exception("Could not enqueue payment message deletion for brand %s", self.brand_id)
             elif msg_type == "photo":
                 await self.bot.send_photo(
                     chat_id=user_id,

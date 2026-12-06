@@ -18,6 +18,7 @@ class User(AbstractUser):
         CUSTOMER = "customer", "Customer"
 
     telegram_id = models.BigIntegerField(null=True, blank=True)
+    crypto_only = models.BooleanField(default=False, editable=False)
     phone_number = models.CharField(max_length=20, null=True, blank=True)
     full_name = models.CharField(max_length=255, null=True, blank=True)
     user_type = models.CharField(
@@ -109,21 +110,9 @@ class UserProfile(models.Model):
     devices = models.JSONField(default=list, blank=True)
     work_location = models.CharField(max_length=255, blank=True)
     living_location = models.CharField(max_length=255, blank=True)
-    profile_reward_granted_at = models.DateTimeField(
-        null=True, blank=True, editable=False
-    )
+    profile_reward_granted_at = models.DateTimeField(null=True, blank=True, editable=False)
     channel_join_required = models.BooleanField(default=False, editable=False)
     channel_join_verified = models.BooleanField(default=False, editable=False)
-    gender = models.CharField(
-        max_length=24,
-        blank=True,
-        choices=[
-            ("female", "زن"),
-            ("male", "مرد"),
-            ("other", "سایر"),
-            ("undisclosed", "ترجیح می‌دهم نگویم"),
-        ],
-    )
     country = models.CharField(max_length=100, null=True, blank=True)
     city = models.CharField(max_length=100, null=True, blank=True)
     timezone = models.CharField(max_length=50, default="UTC")

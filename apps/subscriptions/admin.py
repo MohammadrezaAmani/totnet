@@ -4,11 +4,10 @@ Admin configuration for subscriptions app
 
 from django import forms
 from django.contrib import admin, messages
+from apps.accounts.admin_delete import ForceDeleteAdminMixin
 from django.db import transaction
 from django.utils import timezone
 from django.utils.html import format_html
-
-from apps.accounts.admin_delete import ForceDeleteAdminMixin
 from apps.vpn_providers.models import VPNProvider
 from apps.vpn_providers.services.capabilities import capabilities_for
 
@@ -20,6 +19,7 @@ from .models import (
     SubscriptionNotification,
     SubscriptionPlan,
     SubscriptionRenewal,
+    SubscriptionPlanAddition,
     SubscriptionTransfer,
     SubscriptionUsage,
 )
@@ -34,13 +34,8 @@ class SubscriptionPlanAdminForm(forms.ModelForm):
         cleaned = super().clean()
         if not cleaned.get("is_active", self.instance.is_active):
             return cleaned
-        brand = cleaned.get(
-            "brand", self.instance.brand if self.instance.brand_id else None
-        )
-        provider = cleaned.get(
-            "vpn_provider",
-            self.instance.vpn_provider if self.instance.vpn_provider_id else None,
-        )
+        brand = cleaned.get("brand", self.instance.brand if self.instance.brand_id else None)
+        provider = cleaned.get("vpn_provider", self.instance.vpn_provider if self.instance.vpn_provider_id else None)
         if provider is None and brand is not None:
             provider = VPNProvider.objects.filter(
                 brand=brand,
@@ -108,50 +103,22 @@ class SubscriptionPlanAdmin(ForceDeleteAdminMixin, admin.ModelAdmin):
         "created_at",
     )
     search_fields = ("name", "description", "brand__name", "upstream_plan_id")
-    list_editable = (
-        "is_visible",
-        "is_featured",
-        "is_trial",
-        "display_order",
-        "sync_bot_settings",
-        "sync_price",
-    )
+    list_editable = ("is_visible", "is_featured", "is_trial", "display_order", "sync_bot_settings", "sync_price")
     ordering = ("brand", "display_order", "price", "pk")
     list_select_related = ("brand", "vpn_provider")
 
     def get_readonly_fields(self, request, obj=None):
-        if (
-            obj
-            and obj.upstream_plan_id
-            and obj.vpn_provider_id
-            and obj.vpn_provider.provider_type == "connectix"
-        ):
+        if obj and obj.upstream_plan_id and obj.vpn_provider_id and obj.vpn_provider.provider_type == "connectix":
             return (
-                "brand",
-                "vpn_provider",
-                "is_active",
-                "plan_type",
-                "duration_value",
-                "duration_unit",
-                "traffic_limit_gb",
-                "max_users",
-                "upstream_cost",
-                "currency",
-                "upstream_plan_id",
-                "upstream_plan_name",
-                "upstream_group_id",
-                "upstream_group_name",
-                "upstream_count_of_devices",
-                "gift_days",
+                "brand", "vpn_provider", "is_active", "plan_type", "duration_value",
+                "duration_unit", "traffic_limit_gb", "max_users", "upstream_cost", "currency",
+                "upstream_plan_id", "upstream_plan_name", "upstream_group_id",
+                "upstream_group_name", "upstream_count_of_devices", "gift_days",
             )
         return super().get_readonly_fields(request, obj)
 
     def save_model(self, request, obj, form, change):
-        if (
-            change
-            and "price" in form.changed_data
-            and "sync_price" not in form.changed_data
-        ):
+        if change and "price" in form.changed_data and "sync_price" not in form.changed_data:
             obj.sync_price = False
         super().save_model(request, obj, form, change)
 
@@ -166,9 +133,7 @@ class SubscriptionPlanAdmin(ForceDeleteAdminMixin, admin.ModelAdmin):
             if db_field.name == "brand":
                 kwargs["queryset"] = request.user.admin_brands.all()
             elif db_field.name == "vpn_provider":
-                kwargs["queryset"] = VPNProvider.objects.filter(
-                    brand__in=request.user.admin_brands.all()
-                )
+                kwargs["queryset"] = VPNProvider.objects.filter(brand__in=request.user.admin_brands.all())
         return super().formfield_for_foreignkey(db_field, request, **kwargs)
 
 
@@ -433,10 +398,8 @@ class SubscriptionClaimAdmin(ForceDeleteAdminMixin, admin.ModelAdmin):
     actions = ("approve_and_assign_verified_subscription", "reject_claims")
 
     def get_queryset(self, request):
-        qs = (
-            super()
-            .get_queryset(request)
-            .select_related("user", "brand", "matched_subscription", "reviewed_by")
+        qs = super().get_queryset(request).select_related(
+            "user", "brand", "matched_subscription", "reviewed_by"
         )
         if not request.user.is_superuser:
             return qs.filter(brand__in=request.user.admin_brands.all())
@@ -467,42 +430,19 @@ class SubscriptionClaimAdmin(ForceDeleteAdminMixin, admin.ModelAdmin):
                     continue
                 # This transfer is deliberately an explicit admin action. The bot
                 # never changes ownership from a username alone.
-                Subscription.objects.select_for_update().filter(
-                    pk=subscription.pk
-                ).update(owner_id=claim.user_id)
+                Subscription.objects.select_for_update().filter(pk=subscription.pk).update(
+                    owner_id=claim.user_id
+                )
                 from apps.orders.models import Order
                 from apps.referrals.services import _enqueue_claimed_gift_reward
-
-                order = (
-                    Order.objects.select_for_update()
-                    .filter(pk=subscription.order_id, order_type=Order.OrderType.GIFT)
-                    .first()
-                )
-                if (
-                    order
-                    and order.user_id != claim.user_id
-                    and not order.recipient_claimed_at
-                ):
+                order = Order.objects.select_for_update().filter(pk=subscription.order_id, order_type=Order.OrderType.GIFT).first()
+                if order and order.user_id != claim.user_id and not order.recipient_claimed_at:
                     order.recipient_id = claim.user_id
                     order.recipient_claimed_at = timezone.now()
-                    order.save(
-                        update_fields=[
-                            "recipient",
-                            "recipient_claimed_at",
-                            "updated_at",
-                        ]
-                    )
-                    payment = (
-                        order.payments.filter(status="confirmed")
-                        .order_by("-created_at", "-pk")
-                        .first()
-                    )
+                    order.save(update_fields=["recipient", "recipient_claimed_at", "updated_at"])
+                    payment = order.payments.filter(status="confirmed").order_by("-created_at", "-pk").first()
                     if payment:
-                        transaction.on_commit(
-                            lambda pid=str(payment.payment_id): (
-                                _enqueue_claimed_gift_reward(pid)
-                            )
-                        )
+                        transaction.on_commit(lambda pid=str(payment.payment_id): _enqueue_claimed_gift_reward(pid))
                 claim.status = SubscriptionClaim.Status.APPROVED
                 claim.reviewed_by = request.user
                 claim.reviewed_at = timezone.now()
@@ -517,9 +457,7 @@ class SubscriptionClaimAdmin(ForceDeleteAdminMixin, admin.ModelAdmin):
                 approved += 1
         if approved:
             self.message_user(
-                request,
-                f"{approved} درخواست تأیید و اشتراک آن به کاربر متصل شد.",
-                messages.SUCCESS,
+                request, f"{approved} درخواست تأیید و اشتراک آن به کاربر متصل شد.", messages.SUCCESS
             )
         if skipped:
             self.message_user(
@@ -602,3 +540,33 @@ class SubscriptionTransferAdmin(ForceDeleteAdminMixin, admin.ModelAdmin):
         if not request.user.is_superuser:
             return qs.filter(subscription__brand__in=request.user.admin_brands.all())
         return qs
+
+
+@admin.register(SubscriptionPlanAddition)
+class SubscriptionPlanAdditionAdmin(admin.ModelAdmin):
+    list_display = (
+        "order", "subscription", "remote_client_id", "remote_plan_id",
+        "status", "submitted_at", "confirmed_at", "error_code",
+    )
+    list_filter = ("status", "created_at")
+    search_fields = ("order__order_number", "remote_client_id", "remote_plan_id")
+    readonly_fields = (
+        "order", "subscription", "provider", "remote_client_id", "remote_plan_id",
+        "status", "submitted_at", "confirmed_at", "error_code", "created_at", "updated_at",
+    )
+
+    def get_queryset(self, request):
+        queryset = super().get_queryset(request)
+        if request.user.is_superuser:
+            return queryset
+        from django.db.models import Q
+        return queryset.filter(
+            Q(subscription__brand_id=request.user.brand_id)
+            | Q(subscription__brand__in=request.user.admin_brands.all())
+        ).distinct()
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False

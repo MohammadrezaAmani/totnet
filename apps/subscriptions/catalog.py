@@ -12,13 +12,14 @@ from django.utils.dateparse import parse_datetime
 from apps.brands.models import Brand
 
 from .models import SubscriptionPlan
-from .policy import temporary_duration_blocked
 from .presentation import connectix_service_category
+from .policy import temporary_duration_blocked
 
 logger = logging.getLogger(__name__)
 FIELDS = (
     "id",
     "name",
+    "vpn_provider_id",
     "service_category",
     "plan_type",
     "price",
@@ -39,7 +40,7 @@ FIELDS = (
 
 
 def catalog_key(brand_id):
-    return f"subscription-plan-catalog:v7:{brand_id}"
+    return f"subscription-plan-catalog:v8:{brand_id}"
 
 
 def invalidate_plan_catalog(brand_id):
@@ -90,9 +91,7 @@ def refresh_plan_catalog(brand_id):
     snapshot = {"rows": rows, "show_free_plans": show_free_plans}
     try:
         cache.set(
-            catalog_key(brand_id),
-            snapshot,
-            timeout=settings.PLAN_CATALOG_CACHE_TTL_SECONDS,
+            catalog_key(brand_id), snapshot, timeout=settings.PLAN_CATALOG_CACHE_TTL_SECONDS
         )
     except Exception as exc:
         logger.warning(
@@ -117,11 +116,8 @@ async def get_cached_plans(brand_id, *, refresh=False):
         try:
             snapshot = await cache.aget(catalog_key(brand_id))
         except Exception as exc:
-            logger.warning(
-                "Plan cache read after refresh failed for brand %s (%s)",
-                brand_id,
-                type(exc).__name__,
-            )
+            logger.warning("Plan cache read after refresh failed for brand %s (%s)",
+                           brand_id, type(exc).__name__)
         if snapshot is None:
             show_free_plans = await Brand.objects.filter(
                 pk=brand_id, show_free_plans=True
@@ -141,11 +137,8 @@ async def get_cached_plans(brand_id, *, refresh=False):
         # Detached instances contain scalar fields only; never cache ORM objects.
         plan = SubscriptionPlan(**values)
         plan.purchase_count = purchase_count
-        if (
-            not plan.is_trial
-            and plan.service_category == SubscriptionPlan.ServiceCategory.NORMAL
-            and temporary_duration_blocked(plan)
-        ):
+        if (not plan.is_trial and plan.service_category == SubscriptionPlan.ServiceCategory.NORMAL
+                and temporary_duration_blocked(plan)):
             continue
         if show_free_plans or plan.is_trial or plan.discounted_price > 0:
             plans.append(plan)
@@ -154,8 +147,6 @@ async def get_cached_plans(brand_id, *, refresh=False):
 
 async def is_plan_visible_in_bot(plan, brand_id):
     """Apply free-plan visibility to selections from older bot keyboards too."""
-    return (
-        plan.discounted_price > 0
-        or plan.is_trial
-        or await Brand.objects.filter(pk=brand_id, show_free_plans=True).aexists()
-    )
+    return plan.discounted_price > 0 or plan.is_trial or await Brand.objects.filter(
+        pk=brand_id, show_free_plans=True
+    ).aexists()

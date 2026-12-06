@@ -18,6 +18,11 @@ Including another URLconf
 from django.contrib import admin
 from django.urls import path
 
+from apps.orders.hosted_payments import verified_callback
+from apps.orders.sms_relay import sms_callback
+
 urlpatterns = [
+    path("payments/sms-relay/<str:token>/", sms_callback, name="sms-relay"),
+    path("payments/verified/<int:method_id>/", verified_callback),
     path("admin/", admin.site.urls),
 ]

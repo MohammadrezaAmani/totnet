@@ -2,7 +2,7 @@
 
 import os
 import tempfile
-from urllib.parse import unquote, urlparse
+from urllib.parse import urlparse, unquote
 
 import requests
 from django.core.files import File

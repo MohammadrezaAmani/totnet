@@ -2,7 +2,8 @@
 # Host-side backup; no Docker socket or host credentials inside the application.
 set -Eeuo pipefail
 umask 077
-root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
+root=$(cd -- "${TOTNET_PROJECT_DIR:-$(dirname -- "${BASH_SOURCE[0]}")/..}" && pwd -P)
+[[ -f "$root/compose.yaml" && -f "$root/manage.py" ]] || { echo "Invalid project directory" >&2; exit 1; }
 cd "$root"
 instance=$(printf '%s' "$root" | sha256sum | cut -c1-16)
 backup_dir=${TOTNET_BACKUP_DIR:-"$HOME/.local/state/totnet-backups/$instance"}
@@ -11,7 +12,7 @@ chmod 700 -- "$backup_dir"
 backup_dir=$(cd -- "$backup_dir" && pwd -P)
 case "$backup_dir/" in "$root/"*) echo 'Backup directory must be outside project' >&2; exit 1;; esac
 exec 9>"$backup_dir/.lock"
-flock -n 9 || { echo 'Backup already running'; exit 0; }
+flock -n 9 || { echo 'Backup already running; no new snapshot was created' >&2; exit 75; }
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
 stage=$(mktemp -d "$backup_dir/.stage.XXXXXXXX")
 running=()
@@ -59,5 +60,11 @@ final="$backup_dir/backup-$stamp"
 [[ ! -e "$final" ]]
 mv -- "$stage" "$final"
 # Rename is atomic on the same filesystem. Keep manually pinned directories intact.
-find "$backup_dir" -mindepth 1 -maxdepth 1 -type d -name 'backup-????????T??????Z' ! -path "$final" -exec rm -rf -- {} +
+retention=${TOTNET_BACKUP_RETENTION_DAYS:-7}
+[[ "$retention" =~ ^[0-9]+$ && "$retention" -ge 1 ]] || { echo 'Invalid retention days' >&2; exit 1; }
+if [[ -n "${TOTNET_BACKUP_REMOTE:-}" ]]; then
+    command -v rclone >/dev/null
+    rclone copy "$final" "${TOTNET_BACKUP_REMOTE%/}/$(basename "$final")"
+fi
+find "$backup_dir" -mindepth 1 -maxdepth 1 -type d -name 'backup-????????T??????Z' -mtime +"$retention" ! -path "$final" -exec rm -rf -- {} +
 printf 'Backup verified: %s\n' "$final"

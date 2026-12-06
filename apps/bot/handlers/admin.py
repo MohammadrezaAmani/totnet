@@ -1,7 +1,5 @@
 """Compatibility entry point for the shared, provider-aware admin implementation."""
-
-from .admin_hiddify import AdminRole as AdminRole
-from .admin_hiddify import HiddifyAdminHandler
+from .admin_hiddify import AdminRole as AdminRole, HiddifyAdminHandler
 
 
 class AdminHandler(HiddifyAdminHandler):

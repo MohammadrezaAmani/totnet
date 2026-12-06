@@ -1,0 +1,37 @@
+Payment verification bridge protocol (disabled until an operator selects a real bank/crypto integration)
+
+BrandPaymentMethod.configuration:
+  api_base: HTTPS endpoint of a trusted verification bridge
+  api_key: server-to-server bearer key
+  webhook_secret: independent random signing secret
+  checkout_hosts: explicit list of permitted hosted-checkout hostnames
+
+Create invoice: POST {api_base}/invoices
+Authorization: Bearer {api_key}
+Idempotency-Key: payment UUID
+JSON: payment_id, amount (decimal string), currency (order accounting currency), method.
+Response: checkout_url. It must use HTTPS and an allowed hostname.
+The bridge owns exchange-rate quoting, chain/network selection, address/invoice expiry,
+confirmations and under/overpayment/refund handling. Never equate token units with toman.
+
+Notify application: POST /payments/verified/{BrandPaymentMethod primary key}/
+Body JSON: {"payment_id":"payment UUID"}
+X-Payment-Timestamp: Unix seconds (five-minute acceptance window)
+X-Payment-Signature: lowercase hex HMAC-SHA256(webhook_secret, timestamp + '.' + raw body)
+
+The callback does not trust the notification's claimed amount/status. It queries:
+GET {api_base}/payments/{payment UUID}
+Authorization: Bearer {api_key}
+Required JSON: status='confirmed', payment_id, amount, currency, transaction_id.
+Amount/currency must equal the accounting invoice exactly. The bridge must independently
+verify bank/chain finality and must never confirm based only on screenshots or untrusted SMS.
+For uniquely suffixed card transfers use Payment.amount (the expected quoted transfer),
+not an inferred price. The operator's bank integration must associate that Payment UUID.
+
+The application locks order/payment rows and records a unique method/transaction pair;
+duplicate callbacks do not credit again. Wrong amount, cancelled order, mismatched brand/method,
+reused transaction or unverified response is rejected. Manual receipt review remains available.
+Use a distinct secret per payment method; do not share secrets with a frontend.
+
+This is an integration contract, not an implemented adapter for an unnamed gateway.
+The actual provider must be selected and its bridge adapter validated before enabling live payments.

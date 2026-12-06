@@ -4,7 +4,7 @@ Supports unlimited plans, traffic plans, time plans, and hybrid plans
 """
 
 import uuid
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import Decimal, ROUND_HALF_UP
 
 from django.db import models
 from django.utils import timezone
@@ -69,8 +69,7 @@ class SubscriptionPlan(models.Model):
 
     max_users = models.PositiveIntegerField(default=1)
     gift_days = models.PositiveSmallIntegerField(
-        "روز هدیه",
-        default=0,
+        "روز هدیه", default=0,
         help_text="روز هدیه (در سرویس‌دهنده به شکل +3d). فقط برای نمایش؛ ارائه واقعی توسط سرویس‌دهنده انجام می‌شود.",
     )
 
@@ -81,8 +80,7 @@ class SubscriptionPlan(models.Model):
 
     is_featured = models.BooleanField(default=False)
     is_trial = models.BooleanField(
-        "پلن تست مخصوص کاربران جدید",
-        default=False,
+        "پلن تست مخصوص کاربران جدید", default=False,
         help_text="فقط برای ۱ کاربر در سرویس نرمال یا رویال؛ پس از سابقه اشتراک مخفی می‌شود.",
     )
     display_order = models.PositiveIntegerField(default=0)
@@ -122,21 +120,14 @@ class SubscriptionPlan(models.Model):
         errors = {}
         if self.price is not None and self.price < 0:
             errors["price"] = "قیمت نمی‌تواند منفی باشد."
-        if (
-            self.discount_percentage is not None
-            and not 0 <= self.discount_percentage <= 100
-        ):
+        if self.discount_percentage is not None and not 0 <= self.discount_percentage <= 100:
             errors["discount_percentage"] = "درصد تخفیف باید بین صفر و صد باشد."
         if self.gift_days is not None and not 0 <= self.gift_days <= 365:
             errors["gift_days"] = "روز هدیه باید بین ۰ تا ۳۶۵ باشد."
         if self.max_users is not None and self.max_users < 1:
             errors["max_users"] = "تعداد کاربر باید حداقل یک نفر باشد."
-        if self.is_trial and (
-            self.max_users != 1 or self.service_category not in ("normal", "royal")
-        ):
-            errors["is_trial"] = (
-                "پلن تست فقط در سرویس نرمال یا رویال و برای یک کاربر مجاز است."
-            )
+        if self.is_trial and (self.max_users != 1 or self.service_category not in ("normal", "royal")):
+            errors["is_trial"] = "پلن تست فقط در سرویس نرمال یا رویال و برای یک کاربر مجاز است."
         if self.is_trial and self.discounted_price > 0:
             errors["is_trial"] = "قیمت نهایی پلن تست باید صفر باشد."
         if (
@@ -144,9 +135,7 @@ class SubscriptionPlan(models.Model):
             and self.brand_id
             and self.vpn_provider.brand_id != self.brand_id
         ):
-            errors["vpn_provider"] = (
-                "The provider and subscription plan must belong to the same brand."
-            )
+            errors["vpn_provider"] = "The provider and subscription plan must belong to the same brand."
         if errors:
             raise ValidationError(errors)
 
@@ -158,9 +147,7 @@ class SubscriptionPlan(models.Model):
         )
         if discount_is_active:
             discount_amount = (self.price * self.discount_percentage) / 100
-            return (self.price - discount_amount).quantize(
-                Decimal("0.01"), rounding=ROUND_HALF_UP
-            )
+            return (self.price - discount_amount).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
         return self.price
 
 
@@ -183,10 +170,12 @@ class Subscription(models.Model):
         "accounts.User", on_delete=models.CASCADE, related_name="subscriptions"
     )
     plan = models.ForeignKey(
-        SubscriptionPlan, on_delete=models.CASCADE, related_name="subscriptions"
+        SubscriptionPlan, on_delete=models.CASCADE, null=True, blank=True,
+        related_name="subscriptions",
     )
     order = models.ForeignKey(
-        "orders.Order", on_delete=models.CASCADE, related_name="subscriptions"
+        "orders.Order", on_delete=models.CASCADE, null=True, blank=True,
+        related_name="subscriptions",
     )
 
     vpn_provider = models.ForeignKey(
@@ -225,7 +214,8 @@ class Subscription(models.Model):
     provisioning_error = models.TextField(blank=True)
     provisioning_retryable = models.BooleanField(default=False)
 
-    starts_at = models.DateTimeField()
+    starts_at = models.DateTimeField(null=True, blank=True)
+    imported_at = models.DateTimeField(null=True, blank=True, editable=False)
     expires_at = models.DateTimeField(null=True, blank=True)
 
     traffic_used_gb = models.DecimalField(max_digits=15, decimal_places=2, default=0)
@@ -240,13 +230,9 @@ class Subscription(models.Model):
     connectix_username = models.CharField(max_length=100, null=True, blank=True)
     # Account password is intentionally stored as plain text as requested by the
     # operator. Do not expose it through admin list pages, reprs or application logs.
-    connectix_password = models.CharField(
-        max_length=255, blank=True, default="", editable=False
-    )
+    connectix_password = models.CharField(max_length=255, blank=True, default="", editable=False)
     display_name = models.CharField(
-        "نام دلخواه اشتراک",
-        max_length=40,
-        blank=True,
+        "نام دلخواه اشتراک", max_length=40, blank=True,
         help_text="فقط نام نمایشی ربات؛ شناسه اتصال در سرویس‌دهنده تغییر نمی‌کند.",
     )
 
@@ -255,6 +241,8 @@ class Subscription(models.Model):
     expiry_notification_sent = models.BooleanField(default=False)
     traffic_warning_sent = models.BooleanField(default=False)
 
+    first_usage_at = models.DateTimeField(null=True, blank=True, editable=False)
+    first_four_days_usage_gb = models.DecimalField(max_digits=15, decimal_places=2, null=True, blank=True, editable=False)
     last_connection = models.DateTimeField(null=True, blank=True)
     total_connections = models.PositiveIntegerField(default=0)
 
@@ -269,18 +257,14 @@ class Subscription(models.Model):
             )
         ]
         indexes = [
-            models.Index(
-                fields=["brand", "status"], name="subscriptio_brand_i_22de41_idx"
-            ),
-            models.Index(
-                fields=["user", "status"], name="subscriptio_user_id_e33833_idx"
-            ),
+            models.Index(fields=["brand", "status"], name="subscriptio_brand_i_22de41_idx"),
+            models.Index(fields=["user", "status"], name="subscriptio_user_id_e33833_idx"),
             models.Index(fields=["expires_at"]),
             models.Index(fields=["vpn_provider", "vpn_user_email"]),
         ]
 
     def __str__(self):
-        return f"{self.subscription_id} - {self.user.username} ({self.plan.name})"
+        return f"{self.subscription_id} - {self.user.username} ({self.plan.name if self.plan_id else self.connectix_username or 'اشتراک موجود'})"
 
     @property
     def is_expired(self):
@@ -310,7 +294,6 @@ class Subscription(models.Model):
 
 class HiddenSubscription(models.Model):
     """User-side removal from menus; never delete a billed provider account."""
-
     user = models.ForeignKey(
         "accounts.User", on_delete=models.CASCADE, related_name="hidden_subscriptions"
     )
@@ -348,9 +331,7 @@ class SubscriptionClaim(models.Model):
         "brands.Brand", on_delete=models.CASCADE, related_name="subscription_claims"
     )
     username = models.CharField(max_length=100)
-    status = models.CharField(
-        max_length=20, choices=Status.choices, default=Status.PENDING
-    )
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
     matched_subscription = models.ForeignKey(
         Subscription,
         on_delete=models.SET_NULL,
@@ -394,9 +375,7 @@ class SubscriptionClaim(models.Model):
 
             if self.matched_subscription.brand_id != self.brand_id:
                 raise ValidationError(
-                    {
-                        "matched_subscription": "Matched subscription must belong to the same brand."
-                    }
+                    {"matched_subscription": "Matched subscription must belong to the same brand."}
                 )
 
 
@@ -614,3 +593,35 @@ class SubscriptionTransfer(models.Model):
 
     class Meta:
         db_table = "subscription_transfers"
+
+
+class SubscriptionPlanAddition(models.Model):
+    """One paid order adds one remote plan to one existing provider account."""
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending payment"
+        SUBMITTED = "submitted", "Submitted to provider"
+        CONFIRMED = "confirmed", "Confirmed by provider"
+        NEEDS_REVIEW = "needs_review", "Needs manual reconciliation"
+
+    order = models.OneToOneField(
+        "orders.Order", on_delete=models.PROTECT, related_name="plan_addition"
+    )
+    subscription = models.ForeignKey(
+        Subscription, on_delete=models.PROTECT, related_name="plan_additions"
+    )
+    provider = models.ForeignKey(
+        "vpn_providers.VPNProvider", on_delete=models.PROTECT, related_name="plan_additions"
+    )
+    remote_client_id = models.CharField(max_length=128)
+    remote_plan_id = models.CharField(max_length=100)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
+    submitted_at = models.DateTimeField(null=True, blank=True)
+    confirmed_at = models.DateTimeField(null=True, blank=True)
+    error_code = models.CharField(max_length=80, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "subscription_plan_additions"
+        indexes = [models.Index(fields=["subscription", "status"], name="sub_addition_sub_status_idx")]

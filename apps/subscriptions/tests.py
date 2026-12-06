@@ -72,9 +72,7 @@ class ConnectixOrderProvisioningTests(TestCase):
         async def activate(subscription):
             subscription.status = Subscription.SubscriptionStatus.ACTIVE
             subscription.subscription_url = "https://subscription.example.invalid/token"
-            await subscription.asave(
-                update_fields=("status", "subscription_url", "updated_at")
-            )
+            await subscription.asave(update_fields=("status", "subscription_url", "updated_at"))
             return True
 
         provision_mock = AsyncMock(side_effect=activate)
@@ -175,18 +173,14 @@ class ConnectixOrderProvisioningTests(TestCase):
         )
 
         async def get_clients(*, page):
-            return ConnectixClientPage(
-                (record,), current_page=page, last_page=1, total=1
-            )
+            return ConnectixClientPage((record,), current_page=page, last_page=1, total=1)
 
         async def close():
             return None
 
         with (
             patch("apps.vpn_providers.tasks._client", return_value=provider_client),
-            patch.object(
-                provider_client.client, "get_clients", side_effect=get_clients
-            ),
+            patch.object(provider_client.client, "get_clients", side_effect=get_clients),
             patch.object(provider_client, "close", side_effect=close),
         ):
             self.assertTrue(sync_connectix_status(self.provider))
@@ -203,7 +197,6 @@ class ConnectixOrderProvisioningTests(TestCase):
 class SubscriptionPlanPricingTests(TestCase):
     def test_expired_offer_does_not_apply_discount(self):
         from datetime import timedelta
-
         from django.utils import timezone
 
         plan = SubscriptionPlan(
@@ -215,7 +208,6 @@ class SubscriptionPlanPricingTests(TestCase):
 
     def test_active_offer_applies_discount(self):
         from datetime import timedelta
-
         from django.utils import timezone
 
         plan = SubscriptionPlan(
@@ -270,25 +262,19 @@ class ProvisioningDeliveryTests(TestCase):
             status=Order.OrderStatus.PAID,
         )
 
-    def test_success_notification_omits_link_and_provides_config_and_naming_actions(
-        self,
-    ):
-        subscription = Subscription.objects.create(
-            brand=self.brand,
-            user=self.user,
-            owner=self.user,
-            plan=self.plan,
-            order=self.order,
-            vpn_provider=self.provider,
-            starts_at=self.order.created_at,
-            status=Subscription.SubscriptionStatus.PENDING,
-        )
+        from datetime import date
+        from apps.accounts.models import UserProfile
+        from apps.orders.models import Payment
+        self.user.full_name='Delivery Buyer';self.user.phone_number='09123456789';self.user.birth_date=date(2000,1,1);self.user.save()
+        UserProfile.objects.create(user=self.user,device_type='windows',devices=['windows'],living_location='Test')
+        Payment.objects.create(order=self.order,user=self.user,brand=self.brand,payment_method='card_transfer',status='confirmed',amount=self.order.final_price,currency=self.order.currency)
+
+    def test_success_notification_omits_link_and_provides_config_and_naming_actions(self):
+        subscription = Subscription.objects.get(order=self.order)
 
         async def activate(_order_pk):
             subscription.status = Subscription.SubscriptionStatus.ACTIVE
-            subscription.subscription_url = (
-                "https://subscription.example.invalid/direct"
-            )
+            subscription.subscription_url = "https://subscription.example.invalid/direct"
             subscription.connectix_username = "client-123"
             await subscription.asave(
                 update_fields=(
@@ -323,14 +309,12 @@ class ProvisioningDeliveryTests(TestCase):
             f"rename_subscription_{subscription.pk}",
         )
 
-
 class ConnectixCredentialPersistenceTests(TestCase):
     setUp = ConnectixOrderProvisioningTests.setUp
     """Regression: generated credentials survive lookup failures and refreshes."""
 
     def test_generated_password_saved_then_upstream_password_takes_precedence(self):
         from unittest.mock import MagicMock
-
         from apps.subscriptions.services import provision_connectix_subscription
         from apps.vpn_providers.services.connectix import ConnectixProvisioningResult
 
@@ -338,79 +322,49 @@ class ConnectixCredentialPersistenceTests(TestCase):
         self.plan.upstream_plan_name = "Test plan"
         self.plan.save(update_fields=("upstream_group_name", "upstream_plan_name"))
         sub = Subscription.objects.create(
-            brand=self.brand,
-            user=self.user,
-            owner=self.user,
-            plan=self.plan,
-            vpn_provider=self.provider,
-            order=self.order,
+            brand=self.brand, user=self.user, owner=self.user,
+            plan=self.plan, vpn_provider=self.provider, order=self.order,
             starts_at=self.order.created_at,
             display_name="اشتراک محل کار",
         )
         remote_client = MagicMock()
-        remote_client.create_account = AsyncMock(
-            return_value=ConnectixProvisioningResult(
-                remote_id="r-10", username="remote-user", password="generated-secret"
-            )
-        )
-        remote_client.get_client = AsyncMock(
-            return_value=ConnectixClientRecord(
-                remote_id="r-10",
-                username="remote-user",
-                password="panel-secret",
-                subscription_link="https://subscription.example.invalid/account",
-                is_active=True,
-            )
-        )
+        remote_client.create_account = AsyncMock(return_value=ConnectixProvisioningResult(
+            remote_id="r-10", username="remote-user", password="generated-secret"
+        ))
+        remote_client.get_client = AsyncMock(return_value=ConnectixClientRecord(
+            remote_id="r-10", username="remote-user", password="panel-secret",
+            subscription_link="https://subscription.example.invalid/account", is_active=True,
+        ))
         remote_client.close = AsyncMock()
-        with patch(
-            "apps.subscriptions.services.ConnectixProvider", return_value=remote_client
-        ):
+        with patch("apps.subscriptions.services.ConnectixProvider", return_value=remote_client):
             self.assertTrue(async_to_sync(provision_connectix_subscription)(sub))
         sub.refresh_from_db()
         self.assertEqual(sub.connectix_username, "remote-user")
         self.assertEqual(sub.connectix_password, "panel-secret")
         self.assertEqual(sub.display_name, "اشتراک محل کار")
-        self.assertEqual(
-            remote_client.create_account.call_args.args[0].display_name,
-            "اشتراک محل کار",
-        )
+        self.assertEqual(remote_client.create_account.call_args.args[0].display_name, "اشتراک محل کار")
         self.assertNotIn("panel-secret", repr(remote_client.create_account.call_args))
 
     def test_blank_panel_password_keeps_generated_password(self):
         from unittest.mock import MagicMock
-
         from apps.subscriptions.services import provision_connectix_subscription
         from apps.vpn_providers.services.connectix import ConnectixProvisioningResult
 
         sub = Subscription.objects.create(
-            brand=self.brand,
-            user=self.user,
-            owner=self.user,
-            plan=self.plan,
-            vpn_provider=self.provider,
-            order=self.order,
+            brand=self.brand, user=self.user, owner=self.user,
+            plan=self.plan, vpn_provider=self.provider, order=self.order,
             starts_at=self.order.created_at,
         )
         remote_client = MagicMock()
-        remote_client.create_account = AsyncMock(
-            return_value=ConnectixProvisioningResult(
-                remote_id="r-11", username="remote-user", password="generated-secret"
-            )
-        )
-        remote_client.get_client = AsyncMock(
-            return_value=ConnectixClientRecord(
-                remote_id="r-11",
-                username="remote-user",
-                password="",
-                subscription_link="https://subscription.example.invalid/account",
-                is_active=True,
-            )
-        )
+        remote_client.create_account = AsyncMock(return_value=ConnectixProvisioningResult(
+            remote_id="r-11", username="remote-user", password="generated-secret"
+        ))
+        remote_client.get_client = AsyncMock(return_value=ConnectixClientRecord(
+            remote_id="r-11", username="remote-user", password="",
+            subscription_link="https://subscription.example.invalid/account", is_active=True,
+        ))
         remote_client.close = AsyncMock()
-        with patch(
-            "apps.subscriptions.services.ConnectixProvider", return_value=remote_client
-        ):
+        with patch("apps.subscriptions.services.ConnectixProvider", return_value=remote_client):
             self.assertTrue(async_to_sync(provision_connectix_subscription)(sub))
         sub.refresh_from_db()
         self.assertEqual(sub.connectix_password, "generated-secret")

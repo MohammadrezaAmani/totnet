@@ -4,6 +4,7 @@ Supports: PasarGuard, Marzban, Hiddify, XUI, Connectix and future providers
 """
 
 from django.db import models
+from django.core.validators import MinValueValidator
 
 
 class VPNProvider(models.Model):
@@ -34,6 +35,11 @@ class VPNProvider(models.Model):
     proxy_path = models.CharField(max_length=100, default="", blank=True)
 
     default_admin_uuid = models.CharField(max_length=100, null=True, blank=True)
+
+    support_telegram_id = models.BigIntegerField(null=True, blank=True,
+        validators=[MinValueValidator(1)],
+        verbose_name="آیدی تلگرام نماینده پشتیبانی",
+        help_text="آیدی عددی شخص؛ نماینده باید ربات همین برند را استارت کند. دسترسی فقط به تیکت‌های این پنل است.")
 
     configuration = models.JSONField(default=dict, blank=True)
 

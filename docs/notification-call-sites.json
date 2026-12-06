@@ -1,0 +1,3025 @@
+[
+  {
+    "file": "apps/accounts/profile_policy.py",
+    "line": 40,
+    "function": "queue_profile_request",
+    "delivery": "_queue_once",
+    "conditions": [],
+    "arguments": {
+      "user": "user",
+      "brand_id": "brand_id",
+      "notification_type": "'custom'",
+      "dedupe_key": "f'purchase-profile:{brand_id}:{user_id}'",
+      "text": "'👤 برای دریافت اشتراک، پروفایل خود را تکمیل کنید. پس از تأیید پرداخت و تکمیل اطلاعات، اشتراک شما ارسال می\\u200cشود.'",
+      "buttons_data": "[[{'text': '👤 تکمیل پروفایل و دریافت اشتراک', 'callback_data': 'purchase_complete_profile'}]]",
+      "metadata": "{'event': 'purchase_profile_required'}"
+    },
+    "positional": []
+  },
+  {
+    "file": "apps/bot/dispatcher.py",
+    "line": 1804,
+    "function": "show_wallet",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/dispatcher.py",
+    "line": 1851,
+    "function": "show_wallet_history",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/dispatcher.py",
+    "line": 1885,
+    "function": "show_support_menu",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/dispatcher.py",
+    "line": 1922,
+    "function": "show_create_ticket",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/dispatcher.py",
+    "line": 1938,
+    "function": "handle_ticket_creation",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "text",
+      "handler.create_keyboard([[{'text': '🔙 بازگشت', 'callback_data': 'create_ticket'}]])"
+    ]
+  },
+  {
+    "file": "apps/bot/dispatcher.py",
+    "line": 1980,
+    "function": "show_my_tickets",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/dispatcher.py",
+    "line": 2004,
+    "function": "show_faq",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/dispatcher.py",
+    "line": 2029,
+    "function": "show_contact_info",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/dispatcher.py",
+    "line": 2072,
+    "function": "show_statistics",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/dispatcher.py",
+    "line": 2111,
+    "function": "show_detailed_stats",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/dispatcher.py",
+    "line": 2150,
+    "function": "show_marketing_tools",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/academy_admin.py",
+    "line": 102,
+    "function": "handle_callback",
+    "delivery": "send_message",
+    "conditions": [
+      "NOT action == 'menu'",
+      "NOT action == 'cat'",
+      "NOT action == 'new'",
+      "NOT action == 'item'",
+      "NOT action == 'toggle'",
+      "NOT action == 'field'",
+      "NOT action == 'add'",
+      "NOT action == 'category'",
+      "NOT action == 'move'",
+      "action == 'block'"
+    ],
+    "arguments": {},
+    "positional": [
+      "self.bot",
+      "callback.message.chat.id",
+      "block.payload"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_control.py",
+    "line": 932,
+    "function": "control_export",
+    "delivery": "send_document",
+    "conditions": [],
+    "arguments": {
+      "caption": "'آخرین ۱۰٬۰۰۰ رخداد رفتار'"
+    },
+    "positional": [
+      "callback.message.chat.id",
+      "BufferedInputFile(events, filename='behavior-events.csv')"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_control.py",
+    "line": 937,
+    "function": "control_export",
+    "delivery": "send_document",
+    "conditions": [],
+    "arguments": {
+      "caption": "'عملکرد چالش\\u200cها'"
+    },
+    "positional": [
+      "callback.message.chat.id",
+      "BufferedInputFile(challenges, filename='challenge-performance.csv')"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_control.py",
+    "line": 1173,
+    "function": "handle_control_message",
+    "delivery": "send_message",
+    "conditions": [
+      "NOT action == 'linkowner'",
+      "NOT action == 'linkedit'",
+      "NOT action == 'rulenew'",
+      "NOT action == 'ruletext'",
+      "NOT action == 'ruleedit'",
+      "NOT action == 'planedit'",
+      "NOT action == 'chbaseedit'",
+      "NOT action in {'chrateedit', 'chratecreate'}",
+      "NOT action == 'chedit'",
+      "NOT action in {'tiernew', 'tieredit'}",
+      "NOT action == 'usersearch'",
+      "action == 'operations_channel'",
+      "value != '-'"
+    ],
+    "arguments": {},
+    "positional": [
+      "chat.id",
+      "'✅ کانال گزارشات متصل شد.'"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_hiddify.py",
+    "line": 847,
+    "function": "_apply_user_field_edit",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_hiddify.py",
+    "line": 939,
+    "function": "start_order_admin_note",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_hiddify.py",
+    "line": 974,
+    "function": "_handle_order_admin_note",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_hiddify.py",
+    "line": 1159,
+    "function": "start_search_panel_user",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_hiddify.py",
+    "line": 1176,
+    "function": "start_search_payment",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_hiddify.py",
+    "line": 1214,
+    "function": "_handle_search_payment",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [
+      "not orders"
+    ],
+    "arguments": {},
+    "positional": [
+      "message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_hiddify.py",
+    "line": 1219,
+    "function": "_handle_search_payment",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [
+      "NOT not orders"
+    ],
+    "arguments": {},
+    "positional": [
+      "message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_hiddify.py",
+    "line": 1224,
+    "function": "_handle_search_payment",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_hiddify.py",
+    "line": 1420,
+    "function": "start_add_panel_user",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_hiddify.py",
+    "line": 1438,
+    "function": "handle_add_panel_user_step",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [
+      "step == 'name'"
+    ],
+    "arguments": {},
+    "positional": [
+      "message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_hiddify.py",
+    "line": 1452,
+    "function": "handle_add_panel_user_step",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [
+      "NOT step == 'name'",
+      "step == 'usage_limit'"
+    ],
+    "arguments": {},
+    "positional": [
+      "message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_hiddify.py",
+    "line": 1498,
+    "function": "handle_add_panel_user_step",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [
+      "NOT step == 'name'",
+      "NOT step == 'usage_limit'",
+      "step == 'package_days'"
+    ],
+    "arguments": {},
+    "positional": [
+      "message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_hiddify.py",
+    "line": 1638,
+    "function": "show_admin_menu",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_hiddify.py",
+    "line": 1709,
+    "function": "show_dashboard",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_hiddify.py",
+    "line": 1940,
+    "function": "start_add_panel_admin",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_hiddify.py",
+    "line": 1972,
+    "function": "handle_add_panel_admin_step",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [
+      "step == 'name'"
+    ],
+    "arguments": {},
+    "positional": [
+      "message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_hiddify.py",
+    "line": 1993,
+    "function": "handle_add_panel_admin_step",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [
+      "NOT step == 'name'",
+      "step == 'telegram_id'"
+    ],
+    "arguments": {},
+    "positional": [
+      "message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_hiddify.py",
+    "line": 2014,
+    "function": "handle_panel_admin_mode_selection",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_hiddify.py",
+    "line": 2081,
+    "function": "handle_panel_admin_can_add",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_hiddify.py",
+    "line": 2402,
+    "function": "request_search_username",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_hiddify.py",
+    "line": 2519,
+    "function": "start_edit_panel_admin",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_hiddify.py",
+    "line": 3318,
+    "function": "start_broadcast",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_hiddify.py",
+    "line": 3347,
+    "function": "_handle_broadcast_input",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "message.chat.id",
+      "resp",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_hiddify.py",
+    "line": 3390,
+    "function": "_execute_broadcast",
+    "delivery": "send_message",
+    "conditions": [
+      "u.telegram_id"
+    ],
+    "arguments": {
+      "chat_id": "telegram_id",
+      "text": "broadcast_text",
+      "parse_mode": "'HTML'"
+    },
+    "positional": []
+  },
+  {
+    "file": "apps/bot/handlers/admin_hiddify.py",
+    "line": 3415,
+    "function": "_execute_broadcast",
+    "delivery": "send_message",
+    "conditions": [],
+    "arguments": {
+      "reply_markup": "keyboard"
+    },
+    "positional": [
+      "origin_message.chat.id",
+      "'مدیریت'"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_hiddify.py",
+    "line": 3436,
+    "function": "start_ticket_reply",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_hiddify.py",
+    "line": 3462,
+    "function": "_handle_ticket_reply",
+    "delivery": "send_message",
+    "conditions": [
+      "ticket.customer and ticket.customer.telegram_id"
+    ],
+    "arguments": {
+      "chat_id": "ticket.customer.telegram_id",
+      "text": "f'📩 <b>پاسخ به تیکت شما</b>\\n\\n{escape(reply_text)}\\n\\n━' * 20 + '\\nبرای ادامه مکالمه از منوی تیکت\\u200cها استفاده کنید.'",
+      "parse_mode": "'HTML'"
+    },
+    "positional": []
+  },
+  {
+    "file": "apps/bot/handlers/admin_hiddify.py",
+    "line": 3483,
+    "function": "_handle_ticket_reply",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "message.chat.id",
+      "'مدیریت'",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_hiddify.py",
+    "line": 3510,
+    "function": "start_edit_brand_field",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_hiddify.py",
+    "line": 3533,
+    "function": "_handle_edit_brand_field",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "message.chat.id",
+      "'مدیریت'",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_hiddify.py",
+    "line": 3553,
+    "function": "start_search_panel_admin",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_hiddify.py",
+    "line": 3595,
+    "function": "_handle_search_panel_admin",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_hiddify.py",
+    "line": 3613,
+    "function": "start_edit_panel_admin_field",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_hiddify.py",
+    "line": 3651,
+    "function": "_handle_edit_panel_admin_field",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_hiddify.py",
+    "line": 3684,
+    "function": "start_edit_card_field",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_hiddify.py",
+    "line": 3714,
+    "function": "_handle_edit_card_field",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "message.chat.id",
+      "'مدیریت'",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_hiddify.py",
+    "line": 3743,
+    "function": "start_edit_crypto_field",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_hiddify.py",
+    "line": 3773,
+    "function": "_handle_edit_crypto_field",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "message.chat.id",
+      "'مدیریت'",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_hiddify.py",
+    "line": 3802,
+    "function": "start_edit_gateway_field",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_hiddify.py",
+    "line": 3829,
+    "function": "_handle_edit_gateway_field",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "message.chat.id",
+      "'مدیریت'",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_hiddify.py",
+    "line": 3887,
+    "function": "confirm_broadcast",
+    "delivery": "send_message",
+    "conditions": [],
+    "arguments": {
+      "parse_mode": "'Markdown'"
+    },
+    "positional": [
+      "target_user.telegram_id",
+      "message_text"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_hiddify.py",
+    "line": 4330,
+    "function": "edit_brand_name",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_hiddify.py",
+    "line": 4351,
+    "function": "edit_brand_description",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_hiddify.py",
+    "line": 4440,
+    "function": "send_ticket_reply",
+    "delivery": "send_message",
+    "conditions": [
+      "ticket.customer.telegram_id"
+    ],
+    "arguments": {},
+    "positional": [
+      "ticket.customer.telegram_id",
+      "notify_text"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_hiddify.py",
+    "line": 4512,
+    "function": "add_payment_gateway",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_hiddify.py",
+    "line": 4535,
+    "function": "handle_gateway_type_selection",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_hiddify.py",
+    "line": 4743,
+    "function": "search_payment",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_hiddify.py",
+    "line": 4981,
+    "function": "export_revenue_excel",
+    "delivery": "send_document",
+    "conditions": [],
+    "arguments": {
+      "caption": "f'📊 گزارش درآمد از {start_date} تا {end_date}\\n\\nتعداد تراکنش\\u200cها: {len(payments)}'"
+    },
+    "positional": [
+      "callback.message.chat.id",
+      "file"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_hiddify.py",
+    "line": 5016,
+    "function": "add_payment_card",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_hiddify.py",
+    "line": 5290,
+    "function": "add_crypto_currency",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_hiddify.py",
+    "line": 5575,
+    "function": "handle_card_message",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [
+      "step == 'bank_name'"
+    ],
+    "arguments": {},
+    "positional": [
+      "message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_hiddify.py",
+    "line": 5590,
+    "function": "handle_card_message",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [
+      "NOT step == 'bank_name'",
+      "step == 'card_number'"
+    ],
+    "arguments": {},
+    "positional": [
+      "message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_hiddify.py",
+    "line": 5617,
+    "function": "handle_card_message",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [
+      "NOT step == 'bank_name'",
+      "NOT step == 'card_number'",
+      "step == 'cardholder_name'"
+    ],
+    "arguments": {},
+    "positional": [
+      "message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_hiddify.py",
+    "line": 5637,
+    "function": "handle_crypto_message",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [
+      "step == 'name'"
+    ],
+    "arguments": {},
+    "positional": [
+      "message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_hiddify.py",
+    "line": 5656,
+    "function": "handle_crypto_message",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [
+      "NOT step == 'name'",
+      "step == 'symbol'"
+    ],
+    "arguments": {},
+    "positional": [
+      "message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_hiddify.py",
+    "line": 5685,
+    "function": "handle_crypto_message",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [
+      "NOT step == 'name'",
+      "NOT step == 'symbol'",
+      "step == 'wallet_address'"
+    ],
+    "arguments": {},
+    "positional": [
+      "message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_hiddify.py",
+    "line": 5701,
+    "function": "handle_crypto_network_selection",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_hiddify.py",
+    "line": 5721,
+    "function": "handle_gateway_message",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [
+      "step == 'name'"
+    ],
+    "arguments": {},
+    "positional": [
+      "message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_hiddify.py",
+    "line": 5731,
+    "function": "handle_gateway_message",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [
+      "NOT step == 'name'",
+      "step == 'api_key'"
+    ],
+    "arguments": {},
+    "positional": [
+      "message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_hiddify.py",
+    "line": 5761,
+    "function": "handle_gateway_message",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [
+      "NOT step == 'name'",
+      "NOT step == 'api_key'",
+      "step == 'secret_key'"
+    ],
+    "arguments": {},
+    "positional": [
+      "message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_hiddify.py",
+    "line": 5807,
+    "function": "handle_payment_search_message",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_hiddify.py",
+    "line": 5812,
+    "function": "handle_payment_search_message",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/admin_hiddify.py",
+    "line": 5831,
+    "function": "handle_crypto_network_callback",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/base.py",
+    "line": 207,
+    "function": "send_profile_prompt",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "chat_id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/base.py",
+    "line": 238,
+    "function": "show_quick_keyboard",
+    "delivery": "send_message",
+    "conditions": [],
+    "arguments": {
+      "chat_id": "chat_id",
+      "text": "'🩺 دسترسی سریع کلینیک'",
+      "reply_markup": "quick_keyboard()"
+    },
+    "positional": []
+  },
+  {
+    "file": "apps/bot/handlers/base.py",
+    "line": 273,
+    "function": "render_navigation",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [
+      "current",
+      "'not modified' not in error"
+    ],
+    "arguments": {},
+    "positional": [
+      "chat_id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/base.py",
+    "line": 276,
+    "function": "render_navigation",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [
+      "NOT current"
+    ],
+    "arguments": {},
+    "positional": [
+      "chat_id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/base.py",
+    "line": 366,
+    "function": "send_message_with_keyboard",
+    "delivery": "send_message",
+    "conditions": [],
+    "arguments": {
+      "chat_id": "chat_id",
+      "text": "text",
+      "reply_markup": "keyboard",
+      "parse_mode": "parse_mode"
+    },
+    "positional": []
+  },
+  {
+    "file": "apps/bot/handlers/base.py",
+    "line": 395,
+    "function": "edit_message_with_keyboard",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [
+      "NOT 'not modified' in error_msg or 'message is not modified' in error_msg"
+    ],
+    "arguments": {},
+    "positional": [
+      "chat_id",
+      "text",
+      "keyboard",
+      "parse_mode"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/challenges.py",
+    "line": 181,
+    "function": "show_challenge_terms",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "self._intro(challenge.program) + '\\n\\n' + self._conditions(challenge.program) + '\\n\\n' + self._tips()",
+      "self.get_back_keyboard('active_challenges')"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/challenges.py",
+    "line": 291,
+    "function": "handle_receipt_photo",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "message.chat.id",
+      "'✅ رسید واریز ورودی پراپزینو ثبت شد.\\nپس از تأیید ادمین، زمان چالش آغاز و پیام شروع برای شما ارسال می\\u200cشود.'",
+      "self.get_back_keyboard('active_challenges')"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/challenges.py",
+    "line": 316,
+    "function": "handle_receipt_photo",
+    "delivery": "send_photo",
+    "conditions": [],
+    "arguments": {
+      "chat_id": "admin.telegram_id",
+      "photo": "payment.receipt_file",
+      "caption": "caption",
+      "parse_mode": "'HTML'",
+      "reply_markup": "kb"
+    },
+    "positional": []
+  },
+  {
+    "file": "apps/bot/handlers/help.py",
+    "line": 44,
+    "function": "show_help_menu",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/help.py",
+    "line": 113,
+    "function": "show_usage_guide",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/help.py",
+    "line": 181,
+    "function": "show_about",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/help.py",
+    "line": 244,
+    "function": "show_terms",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/help.py",
+    "line": 329,
+    "function": "show_privacy",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/marketing_admin.py",
+    "line": 148,
+    "function": "handle_callback",
+    "delivery": "send_message",
+    "conditions": [
+      "NOT action == 'menu'",
+      "NOT action == 'gate'",
+      "NOT action == 'toggle'",
+      "NOT action == 'clear'",
+      "NOT action == 'edit'",
+      "NOT action == 'list'",
+      "NOT action == 'new'",
+      "NOT action == 'item'",
+      "NOT action == 'field'",
+      "NOT action == 'notify'",
+      "NOT action == 'toggleitem'",
+      "action == 'preview'",
+      "item.telegram_payload"
+    ],
+    "arguments": {},
+    "positional": [
+      "self.bot",
+      "callback.message.chat.id",
+      "item.telegram_payload"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/marketing_admin.py",
+    "line": 150,
+    "function": "handle_callback",
+    "delivery": "send_message",
+    "conditions": [
+      "NOT action == 'menu'",
+      "NOT action == 'gate'",
+      "NOT action == 'toggle'",
+      "NOT action == 'clear'",
+      "NOT action == 'edit'",
+      "NOT action == 'list'",
+      "NOT action == 'new'",
+      "NOT action == 'item'",
+      "NOT action == 'field'",
+      "NOT action == 'notify'",
+      "NOT action == 'toggleitem'",
+      "action == 'preview'",
+      "NOT item.telegram_payload"
+    ],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "'محتوای تلگرام ثبت نشده است.'"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/profile.py",
+    "line": 306,
+    "function": "_save_field",
+    "delivery": "send_profile_prompt",
+    "conditions": [
+      "error"
+    ],
+    "arguments": {},
+    "positional": [
+      "message.chat.id",
+      "user",
+      "f'❌ {error}'",
+      "self.get_back_keyboard('edit_profile')"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/profile.py",
+    "line": 333,
+    "function": "_save_field",
+    "delivery": "send_profile_prompt",
+    "conditions": [
+      "state.state_data.get('completion_flow') and field in fields[:-1]"
+    ],
+    "arguments": {},
+    "positional": [
+      "message.chat.id",
+      "user",
+      "self.FIELD_PROMPTS[next_field]",
+      "self.get_back_keyboard('edit_profile')"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/profile.py",
+    "line": 343,
+    "function": "_save_field",
+    "delivery": "send_profile_prompt",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "message.chat.id",
+      "user",
+      "text",
+      "self.create_keyboard([[{'text': '👤 پروفایل من', 'callback_data': 'my_profile'}], [{'text': '🏠 منوی اصلی', 'callback_data': 'main_menu'}]])"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/profile.py",
+    "line": 364,
+    "function": "_render_message",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/purchase.py",
+    "line": 787,
+    "function": "handle_purchase_coupon_message",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/purchase.py",
+    "line": 1371,
+    "function": "handle_payment_receipt",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/purchase.py",
+    "line": 1421,
+    "function": "_notify_admin_receipt",
+    "delivery": "send_photo",
+    "conditions": [],
+    "arguments": {
+      "chat_id": "user.telegram_id",
+      "photo": "file_id",
+      "caption": "admin_text",
+      "reply_markup": "admin_kb",
+      "parse_mode": "'HTML'"
+    },
+    "positional": []
+  },
+  {
+    "file": "apps/bot/handlers/purchase.py",
+    "line": 1506,
+    "function": "show_hosted_payment",
+    "delivery": "send_message",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "'درگاه فعلاً در دسترس نیست؛ بعداً دوباره تلاش کنید.'"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/purchase.py",
+    "line": 1508,
+    "function": "show_hosted_payment",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "'پرداخت را در صفحه امن سرویس انجام دهید. تأیید تراکنش به\\u200cصورت خودکار بررسی می\\u200cشود؛ ارسال تصویر رسید نیاز نیست.'",
+      "self.create_keyboard([[{'text': 'ورود به صفحه پرداخت', 'url': url}], [{'text': 'بازگشت', 'callback_data': f'payment_methods_{order_id}'}]])"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/referrals.py",
+    "line": 151,
+    "function": "show_referral_menu",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/referrals.py",
+    "line": 190,
+    "function": "handle_manual_referrer_message",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "message.chat.id",
+      "'✅ معرف ثبت شد.' if success else '❌ کد معتبر نیست یا قبلاً معرف ثبت کرده\\u200cاید.'",
+      "self.get_back_keyboard('referral_system')"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/referrals.py",
+    "line": 232,
+    "function": "show_referral_stats",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/referrals.py",
+    "line": 373,
+    "function": "show_referral_material",
+    "delivery": "send_message",
+    "conditions": [
+      "material.telegram_payload"
+    ],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "'این فایل فعلاً قابل ارسال نیست.'"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/referrals.py",
+    "line": 405,
+    "function": "show_referral_material",
+    "delivery": "send_video",
+    "conditions": [
+      "media",
+      "source is not None",
+      "material.material_type == MarketingMaterial.MaterialType.VIDEO"
+    ],
+    "arguments": {
+      "video": "source",
+      "caption": "caption",
+      "parse_mode": "'HTML'"
+    },
+    "positional": [
+      "callback.message.chat.id"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/referrals.py",
+    "line": 407,
+    "function": "show_referral_material",
+    "delivery": "send_photo",
+    "conditions": [
+      "media",
+      "source is not None",
+      "NOT material.material_type == MarketingMaterial.MaterialType.VIDEO"
+    ],
+    "arguments": {
+      "photo": "source",
+      "caption": "caption",
+      "parse_mode": "'HTML'"
+    },
+    "positional": [
+      "callback.message.chat.id"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/rewards.py",
+    "line": 109,
+    "function": "show_rewards",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/rewards.py",
+    "line": 205,
+    "function": "show_achievements",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/rewards.py",
+    "line": 254,
+    "function": "show_how_to_earn",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/rewards.py",
+    "line": 309,
+    "function": "show_leaderboard",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/start.py",
+    "line": 198,
+    "function": "show_channel_gate_if_required",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [
+      "not channel_id or not invite_link or (not str(invite_link).startswith('https://t.me/'))"
+    ],
+    "arguments": {},
+    "positional": [
+      "chat_id",
+      "'ثبت\\u200cنام موقتاً در دسترس نیست. با پشتیبانی تماس بگیرید.'",
+      "self.get_back_keyboard('main_menu')"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/start.py",
+    "line": 212,
+    "function": "show_channel_gate_if_required",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "chat_id",
+      "'🔒 برای تکمیل ثبت\\u200cنام، ابتدا عضو کانال خصوصی ما شوید. سپس «بررسی عضویت» را بزنید.'",
+      "self.create_keyboard([[{'text': '📣 درخواست عضویت در کانال', 'url': invite_link}], [{'text': '✅ بررسی عضویت', 'callback_data': 'verify_channel_join'}]])"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/start.py",
+    "line": 263,
+    "function": "show_profile_setup",
+    "delivery": "send_profile_prompt",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "chat_id",
+      "user",
+      "welcome_text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/start.py",
+    "line": 281,
+    "function": "start_existing_subscription_registration",
+    "delivery": "send_profile_prompt",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "user",
+      "'🩺 <b>ثبت اشتراک فعلی</b>\\n\\nنام کاربری اشتراک را ارسال کنید.'",
+      "self.get_back_keyboard('my_subscriptions' if complete else 'onboarding_no_subscription')"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/start.py",
+    "line": 346,
+    "function": "handle_existing_subscription_message",
+    "delivery": "send_profile_prompt",
+    "conditions": [
+      "step == 'claim_existing_subscription'"
+    ],
+    "arguments": {},
+    "positional": [
+      "message.chat.id",
+      "user",
+      "'🔑 رمز عبور همین اشتراک را در پیام بعدی ارسال کنید.'",
+      "self.get_back_keyboard('register_existing_subscription')"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/start.py",
+    "line": 384,
+    "function": "handle_existing_subscription_message",
+    "delivery": "send_profile_prompt",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "message.chat.id",
+      "user",
+      "messages.get(exc.code, 'ثبت اشتراک انجام نشد.')",
+      "self.create_keyboard([[{'text': '➕ تلاش دوباره', 'callback_data': 'register_existing_subscription'}], [{'text': '📱 اشتراک\\u200cهای من', 'callback_data': 'my_subscriptions'}], *([] if profile_complete else [[{'text': '➡️ تکمیل پروفایل', 'callback_data': 'onboarding_no_subscription'}]])])"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/start.py",
+    "line": 397,
+    "function": "handle_existing_subscription_message",
+    "delivery": "send_profile_prompt",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "message.chat.id",
+      "user",
+      "outcome + '\\n\\n📋 ' + details + '\\nبرای اشتراک یک نام بگذارید؛ مثلاً موبایل مادر.'",
+      "self.create_keyboard([[{'text': '✏️ نام\\u200cگذاری', 'callback_data': f'rename_subscription_{attached.pk}'}], [{'text': '📱 اشتراک\\u200cهای من', 'callback_data': 'my_subscriptions'}], [{'text': '➕ ثبت اشتراک دیگر', 'callback_data': 'register_existing_subscription'}], *([[{'text': '🏠 منوی اصلی', 'callback_data': 'main_menu'}]] if profile_complete else [[{'text': '➡️ تکمیل پروفایل', 'callback_data': 'onboarding_no_subscription'}]])])"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/start.py",
+    "line": 571,
+    "function": "request_phone_contact",
+    "delivery": "send_message",
+    "conditions": [],
+    "arguments": {
+      "reply_markup": "keyboard"
+    },
+    "positional": [
+      "chat_id",
+      "'شماره شما فقط برای اطلاع\\u200cرسانی درباره قطعی اینترنت و وضعیت اشتراک ثبت می\\u200cشود. برای ارسال امن شماره خود دکمه زیر را بزنید.'"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/start.py",
+    "line": 606,
+    "function": "handle_contact_message",
+    "delivery": "send_message",
+    "conditions": [],
+    "arguments": {
+      "reply_markup": "types.ReplyKeyboardRemove()"
+    },
+    "positional": [
+      "message.chat.id",
+      "'✅ شماره تلفن ثبت شد.'"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/start.py",
+    "line": 629,
+    "function": "start_profile_setup",
+    "delivery": "send_profile_prompt",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "chat_id",
+      "user",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/start.py",
+    "line": 684,
+    "function": "_handle_phone_step",
+    "delivery": "send_message",
+    "conditions": [],
+    "arguments": {
+      "reply_markup": "types.ReplyKeyboardRemove()"
+    },
+    "positional": [
+      "message.chat.id",
+      "'✅ شماره تلفن ثبت شد.'"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/start.py",
+    "line": 715,
+    "function": "show_device_setup",
+    "delivery": "send_profile_prompt",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "chat_id",
+      "user",
+      "'📱 <b>دستگاه\\u200cها</b>\\n\\nیک یا چند دستگاه را انتخاب کنید و سپس «ثبت دستگاه\\u200cها و ادامه» را بزنید.'",
+      "self.create_keyboard(rows)"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/start.py",
+    "line": 724,
+    "function": "set_initial_device",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [
+      "device_type not in valid"
+    ],
+    "arguments": {},
+    "positional": [
+      "chat_id",
+      "'❌ نوع دستگاه معتبر نیست.'",
+      "self.get_back_keyboard('setup_profile')"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/start.py",
+    "line": 773,
+    "function": "finish_initial_devices",
+    "delivery": "send_message",
+    "conditions": [],
+    "arguments": {
+      "reply_markup": "types.ReplyKeyboardRemove()"
+    },
+    "positional": [
+      "chat_id",
+      "'✅ پروفایل شما با موفقیت تکمیل شد.'"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/start.py",
+    "line": 799,
+    "function": "_deliver_reserved_gifts_or_prompt",
+    "delivery": "send_profile_prompt",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "chat_id",
+      "user",
+      "'🎁 اشتراک خود را نام\\u200cگذاری کنید. مثلاً: آیفون خودم\\n\\nزین پس می\\u200cتوانید خودتان اشتراکتان را تمدید کرده\\nو با معرفی فقط چند نفر، بدون هزینه، خدمات دائمی ما را دریافت کنید.'",
+      "self.create_keyboard([[{'text': '✏️ نام\\u200cگذاری اشتراک', 'callback_data': f'rename_subscription_{gifted[0]}'}], [{'text': '🏠 منوی اصلی', 'callback_data': 'main_menu'}]])"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/stats.py",
+    "line": 75,
+    "function": "show_statistics",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/stats.py",
+    "line": 151,
+    "function": "show_detailed_stats",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/stats.py",
+    "line": 231,
+    "function": "show_subscription_stats",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/subscription_hiddify.py",
+    "line": 402,
+    "function": "get_subscription_config",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [
+      "NOT callback.message.content_type == ContentType.TEXT"
+    ],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/subscription_hiddify.py",
+    "line": 1089,
+    "function": "show_qr_code",
+    "delivery": "send_photo",
+    "conditions": [
+      "config.link",
+      "qr_image"
+    ],
+    "arguments": {
+      "photo": "types.BufferedInputFile(qr_image, filename=file_name)",
+      "caption": "'📱 QR Code لینک اشتراک'",
+      "reply_markup": "keyboard"
+    },
+    "positional": [
+      "callback.message.chat.id"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/subscriptions.py",
+    "line": 330,
+    "function": "handle_rename_message",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "message.chat.id",
+      "f'✅ نام اشتراک در ربات به «{escape(name)}» تغییر کرد.'",
+      "self.create_keyboard([[{'text': '📱 اشتراک\\u200cهای من', 'callback_data': 'my_subscriptions'}], [{'text': '🏠 منوی اصلی', 'callback_data': 'main_menu'}]])"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/subscriptions.py",
+    "line": 513,
+    "function": "send_connectix_config",
+    "delivery": "send_photo",
+    "conditions": [
+      "qr_image"
+    ],
+    "arguments": {
+      "photo": "BufferedInputFile(qr_image, filename='qr_code.png')",
+      "caption": "'📱 QR Code اتصال'"
+    },
+    "positional": [
+      "callback.message.chat.id"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/subscriptions.py",
+    "line": 520,
+    "function": "send_connectix_config",
+    "delivery": "send_message",
+    "conditions": [],
+    "arguments": {
+      "parse_mode": "'HTML'",
+      "reply_markup": "keyboard"
+    },
+    "positional": [
+      "callback.message.chat.id",
+      "text"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/subscriptions.py",
+    "line": 605,
+    "function": "send_standard_config",
+    "delivery": "send_photo",
+    "conditions": [
+      "config.subscription_url",
+      "qr_image"
+    ],
+    "arguments": {
+      "photo": "BufferedInputFile(qr_image, filename='subscription_qr.png')",
+      "caption": "'📱 QR Code لینک اشتراک'"
+    },
+    "positional": [
+      "callback.message.chat.id"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/subscriptions.py",
+    "line": 613,
+    "function": "send_standard_config",
+    "delivery": "send_message",
+    "conditions": [],
+    "arguments": {
+      "parse_mode": "'HTML'",
+      "reply_markup": "keyboard"
+    },
+    "positional": [
+      "callback.message.chat.id",
+      "text"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/subscriptions.py",
+    "line": 745,
+    "function": "show_qr_codes",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/subscriptions.py",
+    "line": 871,
+    "function": "send_config_file",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/subscriptions.py",
+    "line": 913,
+    "function": "download_config",
+    "delivery": "send_photo",
+    "conditions": [
+      "config_type == 'vless' and config.vless_config",
+      "qr_bytes"
+    ],
+    "arguments": {
+      "chat_id": "callback.message.chat.id",
+      "photo": "input_file",
+      "caption": "f'📱 QR Code - {config_type.upper()}\\n\\n{subscription_plan_label(subscription)}'"
+    },
+    "positional": []
+  },
+  {
+    "file": "apps/bot/handlers/support.py",
+    "line": 237,
+    "function": "handle_ticket_subject",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/support.py",
+    "line": 509,
+    "function": "handle_ticket_reply",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/support.py",
+    "line": 798,
+    "function": "handle_faq_search",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/support.py",
+    "line": 890,
+    "function": "_safe_edit_or_send",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [
+      "NOT hasattr(source, 'message')"
+    ],
+    "arguments": {},
+    "positional": [
+      "source",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/support.py",
+    "line": 894,
+    "function": "_safe_edit_or_send",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "chat_id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/support.py",
+    "line": 922,
+    "function": "_notify_admins_new_ticket",
+    "delivery": "send_message",
+    "conditions": [
+      "admin.telegram_id"
+    ],
+    "arguments": {
+      "chat_id": "admin.telegram_id",
+      "text": "admin_text",
+      "parse_mode": "'HTML'"
+    },
+    "positional": []
+  },
+  {
+    "file": "apps/bot/handlers/support.py",
+    "line": 951,
+    "function": "_notify_admins_new_reply",
+    "delivery": "send_message",
+    "conditions": [
+      "admin.telegram_id"
+    ],
+    "arguments": {
+      "chat_id": "admin.telegram_id",
+      "text": "admin_text",
+      "parse_mode": "'HTML'"
+    },
+    "positional": []
+  },
+  {
+    "file": "apps/bot/handlers/useful_content.py",
+    "line": 228,
+    "function": "show_item",
+    "delivery": "send_message",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "'این پیام در دسترس نیست.'"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/useful_content.py",
+    "line": 248,
+    "function": "send_installer",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [
+      "NOT environment_file_id or item.telegram_file_id",
+      "not item.file"
+    ],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "'فایل نصب این نسخه هنوز آماده نشده است. از لینک دریافت استفاده کنید.'",
+      "self.create_keyboard([[{'text': '🔗 لینک دریافت', 'url': item.download_url}]])"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/useful_content.py",
+    "line": 259,
+    "function": "send_installer",
+    "delivery": "send_document",
+    "conditions": [],
+    "arguments": {
+      "caption": "escape(item.title[:255])"
+    },
+    "positional": [
+      "callback.message.chat.id",
+      "document"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/useful_content.py",
+    "line": 283,
+    "function": "send_installer",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "callback.message.chat.id",
+      "text",
+      "self.create_keyboard(rows)"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/wallet.py",
+    "line": 485,
+    "function": "show_payment_methods",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [
+      "user.crypto_only"
+    ],
+    "arguments": {},
+    "positional": [
+      "chat_id",
+      "'برای این حساب، پرداخت کریپتو را در صفحه خرید اشتراک انتخاب کنید.'",
+      "self.get_back_keyboard('wallet')"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/wallet.py",
+    "line": 494,
+    "function": "show_payment_methods",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [
+      "NOT callback"
+    ],
+    "arguments": {},
+    "positional": [
+      "chat_id",
+      "'❌ مبلغ شارژ معتبر نیست.'",
+      "self.get_back_keyboard('charge_wallet')"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/wallet.py",
+    "line": 504,
+    "function": "show_payment_methods",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [
+      "not wallet.is_active or wallet.is_frozen",
+      "NOT callback"
+    ],
+    "arguments": {},
+    "positional": [
+      "chat_id",
+      "'❌ کیف پول شما در دسترس نیست.'",
+      "self.get_back_keyboard('wallet')"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/wallet.py",
+    "line": 588,
+    "function": "show_payment_methods",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [
+      "NOT callback"
+    ],
+    "arguments": {},
+    "positional": [
+      "chat_id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/wallet.py",
+    "line": 784,
+    "function": "handle_receipt_photo",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/wallet.py",
+    "line": 788,
+    "function": "handle_receipt_photo",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [
+      "not notified"
+    ],
+    "arguments": {},
+    "positional": [
+      "message.chat.id",
+      "'⚠️ رسید ذخیره شد، اما اعلان برای ادمین ارسال نشد. لطفاً با پشتیبانی تماس بگیرید.'",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/wallet.py",
+    "line": 829,
+    "function": "_notify_admin_receipt",
+    "delivery": "send_photo",
+    "conditions": [],
+    "arguments": {
+      "chat_id": "user.telegram_id",
+      "photo": "file_id",
+      "caption": "admin_text",
+      "parse_mode": "'HTML'",
+      "reply_markup": "admin_kb"
+    },
+    "positional": []
+  },
+  {
+    "file": "apps/bot/handlers/wallet.py",
+    "line": 1229,
+    "function": "handle_txid_message",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/wallet.py",
+    "line": 1248,
+    "function": "_notify_admin_crypto_payment",
+    "delivery": "send_message",
+    "conditions": [],
+    "arguments": {
+      "chat_id": "admin.telegram_id",
+      "text": "text",
+      "parse_mode": "'HTML'",
+      "reply_markup": "keyboard"
+    },
+    "positional": []
+  },
+  {
+    "file": "apps/bot/handlers/wallet.py",
+    "line": 1414,
+    "function": "handle_successful_payment",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/wallet.py",
+    "line": 1508,
+    "function": "handle_coupon_message",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "message.chat.id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/wallet.py",
+    "line": 1714,
+    "function": "_safe_edit_message",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "chat_id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/wallet.py",
+    "line": 1722,
+    "function": "_send_charge_menu",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [
+      "not amounts"
+    ],
+    "arguments": {},
+    "positional": [
+      "chat_id",
+      "'شارژ کیف پول برای این ارز هنوز پیکربندی نشده است.'",
+      "self.get_back_keyboard('wallet')"
+    ]
+  },
+  {
+    "file": "apps/bot/handlers/wallet.py",
+    "line": 1760,
+    "function": "_send_charge_menu",
+    "delivery": "send_message_with_keyboard",
+    "conditions": [],
+    "arguments": {},
+    "positional": [
+      "chat_id",
+      "text",
+      "keyboard"
+    ]
+  },
+  {
+    "file": "apps/bot/operational.py",
+    "line": 44,
+    "function": "queue_joined_event",
+    "delivery": "queue_operational_event",
+    "conditions": [],
+    "arguments": {
+      "brand_id": "brand_id",
+      "dedupe_key": "f'join:{brand_id}:{user_id}'",
+      "text": "f\"👤 ورود کاربر جدید\\nآیدی عددی کاربر: {user['telegram_id']}\\nآیدی عددی معرف: {referrer}\""
+    },
+    "positional": []
+  },
+  {
+    "file": "apps/bot/operational.py",
+    "line": 68,
+    "function": "queue_confirmed_payment_event",
+    "delivery": "queue_operational_event",
+    "conditions": [],
+    "arguments": {
+      "brand_id": "payment['brand_id']",
+      "dedupe_key": "f'payment:{payment_id}:confirmed'",
+      "text": "f\"✅ {kind} تأیید شد\\nمبلغ: {payment['amount']:g} {payment['currency']}\\nآیدی عددی کاربر: {payment['user__telegram_id']}\\nآیدی عددی معرف: {payment['user__referred_by__telegram_id'] or 'ندارد'}\\nشناسه پرداخت: {payment['payment_id']}\""
+    },
+    "positional": []
+  },
+  {
+    "file": "apps/bot/release_tasks.py",
+    "line": 106,
+    "function": "refresh_reports",
+    "delivery": "queue_operational_event",
+    "conditions": [],
+    "arguments": {
+      "brand_id": "brand.pk",
+      "dedupe_key": "f'daily:{brand.pk}:{day}'",
+      "text": "text"
+    },
+    "positional": []
+  },
+  {
+    "file": "apps/bot/services/broadcaster.py",
+    "line": 56,
+    "function": "_send_single_message",
+    "delivery": "send_message",
+    "conditions": [
+      "msg_type == 'text'"
+    ],
+    "arguments": {
+      "chat_id": "user_id",
+      "text": "text",
+      "reply_markup": "keyboard",
+      "parse_mode": "parse_mode"
+    },
+    "positional": []
+  },
+  {
+    "file": "apps/bot/services/broadcaster.py",
+    "line": 83,
+    "function": "_send_single_message",
+    "delivery": "send_photo",
+    "conditions": [
+      "NOT msg_type == 'text'",
+      "msg_type == 'photo'"
+    ],
+    "arguments": {
+      "chat_id": "user_id",
+      "photo": "file_id",
+      "caption": "text",
+      "reply_markup": "keyboard",
+      "parse_mode": "parse_mode"
+    },
+    "positional": []
+  },
+  {
+    "file": "apps/bot/services/broadcaster.py",
+    "line": 91,
+    "function": "_send_single_message",
+    "delivery": "send_video",
+    "conditions": [
+      "NOT msg_type == 'text'",
+      "NOT msg_type == 'photo'",
+      "msg_type == 'video'"
+    ],
+    "arguments": {
+      "chat_id": "user_id",
+      "video": "file_id",
+      "caption": "text",
+      "reply_markup": "keyboard",
+      "parse_mode": "parse_mode"
+    },
+    "positional": []
+  },
+  {
+    "file": "apps/bot/services/broadcaster.py",
+    "line": 99,
+    "function": "_send_single_message",
+    "delivery": "send_document",
+    "conditions": [
+      "NOT msg_type == 'text'",
+      "NOT msg_type == 'photo'",
+      "NOT msg_type == 'video'",
+      "msg_type == 'document'"
+    ],
+    "arguments": {
+      "chat_id": "user_id",
+      "document": "file_id",
+      "caption": "text",
+      "reply_markup": "keyboard",
+      "parse_mode": "parse_mode"
+    },
+    "positional": []
+  },
+  {
+    "file": "apps/bot/services/telegram_sender.py",
+    "line": 54,
+    "function": "_send",
+    "delivery": "send_message",
+    "conditions": [
+      "msg_type == 'text'"
+    ],
+    "arguments": {
+      "chat_id": "user_id",
+      "text": "text",
+      "parse_mode": "parse_mode",
+      "reply_markup": "keyboard"
+    },
+    "positional": []
+  },
+  {
+    "file": "apps/bot/services/telegram_sender.py",
+    "line": 62,
+    "function": "_send",
+    "delivery": "send_photo",
+    "conditions": [
+      "NOT msg_type == 'text'",
+      "msg_type == 'photo'"
+    ],
+    "arguments": {
+      "chat_id": "user_id",
+      "photo": "file_id",
+      "caption": "text",
+      "parse_mode": "parse_mode",
+      "reply_markup": "keyboard"
+    },
+    "positional": []
+  },
+  {
+    "file": "apps/bot/services/telegram_sender.py",
+    "line": 71,
+    "function": "_send",
+    "delivery": "send_video",
+    "conditions": [
+      "NOT msg_type == 'text'",
+      "NOT msg_type == 'photo'",
+      "msg_type == 'video'"
+    ],
+    "arguments": {
+      "chat_id": "user_id",
+      "video": "file_id",
+      "caption": "text",
+      "parse_mode": "parse_mode",
+      "reply_markup": "keyboard"
+    },
+    "positional": []
+  },
+  {
+    "file": "apps/bot/services/telegram_sender.py",
+    "line": 80,
+    "function": "_send",
+    "delivery": "send_document",
+    "conditions": [
+      "NOT msg_type == 'text'",
+      "NOT msg_type == 'photo'",
+      "NOT msg_type == 'video'",
+      "msg_type == 'document'"
+    ],
+    "arguments": {
+      "chat_id": "user_id",
+      "document": "file_id",
+      "caption": "text",
+      "parse_mode": "parse_mode",
+      "reply_markup": "keyboard"
+    },
+    "positional": []
+  },
+  {
+    "file": "apps/bot/tasks.py",
+    "line": 47,
+    "function": "send",
+    "delivery": "send_message",
+    "conditions": [],
+    "arguments": {
+      "chat_id": "chat",
+      "text": "text"
+    },
+    "positional": []
+  },
+  {
+    "file": "apps/orders/gift_delivery.py",
+    "line": 65,
+    "function": "queue_ready_gift_details",
+    "delivery": "_queue_once",
+    "conditions": [],
+    "arguments": {
+      "user": "target",
+      "brand_id": "order.brand_id",
+      "notification_type": "'custom'",
+      "dedupe_key": "f'gift-details-ready:{voucher.pk}:{target.pk}'",
+      "text": "'\\n'.join((line for line in lines if line))",
+      "buttons_data": "buttons",
+      "metadata": "{'gift_voucher_id': voucher.pk, 'event': 'gift_handover'}"
+    },
+    "positional": []
+  },
+  {
+    "file": "apps/orders/signals.py",
+    "line": 287,
+    "function": "payment_post_save",
+    "delivery": "broadcast_message",
+    "conditions": [
+      "instance.status == Payment.PaymentStatus.CONFIRMED",
+      "instance.order",
+      "NOT confirmed_total < order.final_price",
+      "provider"
+    ],
+    "arguments": {
+      "brand_id": "brand_id",
+      "user_ids": "[telegram_id]",
+      "text": "'پرداخت شما تأیید شد و سفارش برای فعال\\u200cسازی اشتراک ثبت شد.'",
+      "delete_after_seconds": "60"
+    },
+    "positional": []
+  },
+  {
+    "file": "apps/orders/signals.py",
+    "line": 313,
+    "function": "payment_post_save",
+    "delivery": "broadcast_message",
+    "conditions": [
+      "instance.status == Payment.PaymentStatus.CONFIRMED",
+      "instance.wallet_id and (not instance.order_id)"
+    ],
+    "arguments": {
+      "brand_id": "brand_id",
+      "user_ids": "[telegram_id]",
+      "text": "'پرداختی کیف پول شما تایید شد.'",
+      "delete_after_seconds": "60"
+    },
+    "positional": []
+  },
+  {
+    "file": "apps/orders/signals.py",
+    "line": 339,
+    "function": "payment_post_save",
+    "delivery": "broadcast_message",
+    "conditions": [
+      "NOT instance.status == Payment.PaymentStatus.CONFIRMED",
+      "instance.status == Payment.PaymentStatus.FAILED"
+    ],
+    "arguments": {
+      "brand_id": "brand_id",
+      "user_ids": "[telegram_id]",
+      "text": "'پرداخت شما تأیید نشد.'"
+    },
+    "positional": []
+  },
+  {
+    "file": "apps/orders/tasks.py",
+    "line": 125,
+    "function": "remind_unclaimed_paid_gifts",
+    "delivery": "_queue_once",
+    "conditions": [],
+    "arguments": {
+      "user": "voucher.order.user",
+      "brand_id": "voucher.order.brand_id",
+      "notification_type": "'custom'",
+      "dedupe_key": "f'gift-unclaimed-reminder:{voucher.pk}'",
+      "text": "'⏰ ۲۴ ساعت از آماده\\u200cشدن لینک اشتراک خرید برای دیگران گذشت. کاربر نهایی هنوز وارد ربات نشده است.\\nلطفاً لینک را برای او ارسال کنید:\\n' + url",
+      "metadata": "{'gift_voucher_id': voucher.pk, 'event': 'gift_unclaimed_reminder'}"
+    },
+    "positional": []
+  },
+  {
+    "file": "apps/referrals/access.py",
+    "line": 127,
+    "function": "reconcile_referral_access_and_materials",
+    "delivery": "_queue_once",
+    "conditions": [
+      "(policy.activation_media or {}).get('kind') == 'video'"
+    ],
+    "arguments": {
+      "user": "user",
+      "brand_id": "brand.pk",
+      "notification_type": "'custom'",
+      "dedupe_key": "f'referral-access:{brand.pk}:{user.pk}'",
+      "text": "activation_message(policy)",
+      "media_payload": "policy.activation_media or None",
+      "buttons_data": "[[{'text': '👥 معرفی دوستان', 'callback_data': 'referral_system'}]]",
+      "metadata": "{'event': 'referral_access_unlocked'}"
+    },
+    "positional": []
+  },
+  {
+    "file": "apps/referrals/access.py",
+    "line": 150,
+    "function": "reconcile_referral_access_and_materials",
+    "delivery": "_queue_once",
+    "conditions": [
+      "item.notify_on_unlock"
+    ],
+    "arguments": {
+      "user": "user",
+      "brand_id": "brand.pk",
+      "notification_type": "'custom'",
+      "dedupe_key": "f'marketing-unlock:{brand.pk}:{user.pk}:{item.pk}'",
+      "text": "f'🎁 <b>{escape(item.name)}</b> برای شما باز شد.\\\\nاز بخش محتواهای من می\\u200cتوانید دوباره دریافتش کنید.'",
+      "media_payload": "item.telegram_payload",
+      "buttons_data": "[[{'text': '🧰 محتواهای من', 'callback_data': 'referral_materials'}]]",
+      "metadata": "{'event': 'marketing_content_unlocked', 'material_id': item.pk}"
+    },
+    "positional": []
+  },
+  {
+    "file": "apps/referrals/broadcast.py",
+    "line": 40,
+    "function": "queue_challenge_offer",
+    "delivery": "_queue_once",
+    "conditions": [],
+    "arguments": {
+      "user": "user",
+      "brand_id": "program.brand_id",
+      "notification_type": "GamificationNotification.NotificationType.CHALLENGE_OFFER",
+      "dedupe_key": "f'challenge-offer:{challenge.pk}'",
+      "text": "f'🏆 <b>چالش ویژه {escape(program.name)} برای شما فعال شد</b>\\n\\nامکان شرکت در این چالش فقط یک\\u200cبار وجود دارد.\\nمایل به دریافت شرایط شرکت در چالش هستید؟'",
+      "buttons_data": "[[{'text': '✅ بله', 'callback_data': f'challenge_accept_{challenge.pk}'}, {'text': '❌ خیر', 'callback_data': f'challenge_decline_{challenge.pk}'}]]",
+      "metadata": "{'challenge_id': challenge.pk, 'trigger': trigger, **({'anchor_at': anchor_at.isoformat()} if anchor_at else {})}"
+    },
+    "positional": []
+  },
+  {
+    "file": "apps/referrals/gamification.py",
+    "line": 342,
+    "function": "notify",
+    "delivery": "_queue_once",
+    "conditions": [],
+    "arguments": {
+      "user": "challenge.user",
+      "brand_id": "challenge.brand_id",
+      "notification_type": "'custom'",
+      "dedupe_key": "f'challenge-start:{challenge.pk}'",
+      "text": "f'🎖 چالش {escape(challenge.program.name)} شروع شد!\\nتارگت شما معرفی موفق {persian_number(challenge.target_referrals)} نفر در مدت زمان {persian_number((challenge.ends_at - challenge.starts_at).days)} روز کامل است!\\nزمان پایان: {end_label}\\n\\n👨🏾\\u200d⚕️<b>نکته اخلاقی بسیار مهم:</b>\\n🦠با این سیستم دیر یا زود شما اشتراک دایمی رایگان دریافت خواهید کرد,این چالش فقط برای سرعت بخشیدن به این مسیر طراحی شده.\\nپس لطفا <b>لینک معرف خودتان را فقط و فقط در اختیار اطرافیان مطمئن قرار دهید</b> و از انتشار عمومی آن خودداری نمایید🙏🏾\\n\\n👇🏾همین الان شروع کن:'",
+      "buttons_data": "[[{'text': '👥 معرفی دوستان', 'callback_data': 'referral_system'}], [{'text': '📑 توضیحات کامل چالش', 'callback_data': f'challenge_terms_{challenge.pk}'}]]",
+      "metadata": "{'challenge_id': challenge.pk, 'event': 'challenge_started'}"
+    },
+    "positional": []
+  },
+  {
+    "file": "apps/referrals/gamification.py",
+    "line": 362,
+    "function": "activate_challenge_from_payment",
+    "delivery": "queue_operational_event",
+    "conditions": [],
+    "arguments": {
+      "brand_id": "challenge.brand_id",
+      "dedupe_key": "f'challenge-start:{challenge.pk}'",
+      "text": "f'🎖 شروع چالش {challenge.program.name}\\nآیدی کاربر: {challenge.user.telegram_id}\\nتارگت: {challenge.target_referrals}'"
+    },
+    "positional": []
+  },
+  {
+    "file": "apps/referrals/gamification.py",
+    "line": 520,
+    "function": "notify_pill",
+    "delivery": "_queue_once",
+    "conditions": [],
+    "arguments": {
+      "user": "challenge.user",
+      "brand_id": "challenge.brand_id",
+      "notification_type": "'custom'",
+      "dedupe_key": "f'challenge-pill:{event_id}'",
+      "text": "f'<b>شما یک 💊پراپزینو💊 دریافت کردید</b>\\n\\n🦠به\\u200cواسطه خرید کاربری که با لینک چالش شما عضو شده، یک قرص دریافت کردید.\\n\\n📦تنها {persian_number(max(0, target - progress))} معرفی موفق دیگر مانده تا اتمام موفق چالش شما!\\nزمان باقی\\u200cمانده از چالش: {format_time_remaining(deadline)}'",
+      "buttons_data": "[[{'text': '🏆 بخش چالش\\u200cها', 'callback_data': 'active_challenges'}]]",
+      "metadata": "{'event': 'challenge_pill', 'challenge_id': challenge.pk, 'challenge_event_id': event_id}"
+    },
+    "positional": []
+  },
+  {
+    "file": "apps/referrals/gamification.py",
+    "line": 606,
+    "function": "settle_challenge",
+    "delivery": "queue_operational_event",
+    "conditions": [],
+    "arguments": {
+      "brand_id": "challenge.brand_id",
+      "dedupe_key": "f'challenge-ended:{challenge.pk}'",
+      "text": "f\"🏁 پایان چالش {challenge.program.name}\\nآیدی کاربر: {challenge.user.telegram_id}\\nمعرفی موفق: {challenge.successful_referrals}/{challenge.target_referrals}\\nنتیجه: {('موفق' if success else 'ناموفق')}\""
+    },
+    "positional": []
+  },
+  {
+    "file": "apps/referrals/gamification.py",
+    "line": 624,
+    "function": "queue_challenge_end_notification",
+    "delivery": "_queue_once",
+    "conditions": [],
+    "arguments": {
+      "user": "challenge.user",
+      "brand_id": "challenge.brand_id",
+      "notification_type": "'custom'",
+      "dedupe_key": "f'challenge-ended:{challenge.pk}'",
+      "text": "f'چالش {name} شما به اتمام رسید.\\n{result}\\nمبلغ ورودی فیریز شده چالش {name} به امتیازات نقد شما واریز شد.'",
+      "buttons_data": "[[{'text': '💊 امتیازات من', 'callback_data': 'rewards'}]]",
+      "metadata": "{'challenge_id': challenge.pk, 'event': 'challenge_settled'}"
+    },
+    "positional": []
+  },
+  {
+    "file": "apps/referrals/scheduling.py",
+    "line": 274,
+    "function": "run_notification_rules",
+    "delivery": "_queue_once",
+    "conditions": [],
+    "arguments": {
+      "user": "user",
+      "brand_id": "rule.brand_id",
+      "notification_type": "rule.kind",
+      "dedupe_key": "key",
+      "text": "_render_rule_message(rule.message, referral_visit)",
+      "buttons_data": "buttons",
+      "metadata": "{'rule_id': rule.pk, 'trigger': rule.trigger, 'anchor_at': anchor_at.isoformat()}",
+      "rule_id": "rule.pk"
+    },
+    "positional": []
+  },
+  {
+    "file": "apps/referrals/services.py",
+    "line": 121,
+    "function": "_queue_referrer_join_safely",
+    "delivery": "_queue_once",
+    "conditions": [],
+    "arguments": {
+      "user": "inviter",
+      "brand_id": "brand_id",
+      "notification_type": "'custom'",
+      "dedupe_key": "f'referral-joined:{brand_id}:{referee_id}'",
+      "text": "'👥 یک نفر با لینک معرفی شما وارد ربات شد.\\nدر صورت خرید معتبر، امتیاز معرفی طبق قوانین محاسبه می\\u200cشود.'",
+      "metadata": "{'event': 'referral_joined', 'referee_id': referee_id}"
+    },
+    "positional": []
+  },
+  {
+    "file": "apps/referrals/tasks.py",
+    "line": 238,
+    "function": "send",
+    "delivery": "send_message",
+    "conditions": [
+      "kind == 'text'"
+    ],
+    "arguments": {
+      "chat_id": "notification.user.telegram_id",
+      "text": "rendered",
+      "reply_markup": "keyboard",
+      "parse_mode": "'HTML'"
+    },
+    "positional": []
+  },
+  {
+    "file": "apps/referrals/tasks.py",
+    "line": 260,
+    "function": "send",
+    "delivery": "send_message",
+    "conditions": [],
+    "arguments": {
+      "chat_id": "notification.user.telegram_id",
+      "text": "payload['text']",
+      "reply_markup": "keyboard",
+      "parse_mode": "'HTML'"
+    },
+    "positional": []
+  },
+  {
+    "file": "apps/referrals/tasks.py",
+    "line": 501,
+    "function": "_queue_confirmed_referral_purchase",
+    "delivery": "_queue_once",
+    "conditions": [
+      "referrer and (not _already_delivered_legacy_reward(order, referrer.pk))",
+      "text is not None"
+    ],
+    "arguments": {
+      "user": "referrer",
+      "brand_id": "order.brand_id",
+      "notification_type": "GamificationNotification.NotificationType.REFERRAL_PURCHASE",
+      "dedupe_key": "f'referral-purchase:{order.pk}'",
+      "text": "text",
+      "buttons_data": "[[{'text': '🏅 امتیازات معرفی', 'callback_data': 'rewards'}]]",
+      "metadata": "{'order_id': order.pk, 'referee_id': order.user_id}"
+    },
+    "positional": []
+  },
+  {
+    "file": "apps/referrals/tasks.py",
+    "line": 540,
+    "function": "_queue_gift_transfer_notice",
+    "delivery": "_queue_once",
+    "conditions": [],
+    "arguments": {
+      "user": "buyer",
+      "brand_id": "order.brand_id",
+      "notification_type": "GamificationNotification.NotificationType.REFERRAL_PURCHASE",
+      "dedupe_key": "f'gift-claim-referral:{order.pk}'",
+      "text": "'🎁 کاربری که برایش اشتراک هدیه خریده بودید وارد ربات شد و پروفایلش را تکمیل کرد.\\n' + reward_line + 'اشتراک اکنون برای ایشان ثبت شده و از فهرست اشتراک\\u200cهای شما حذف شده است.'",
+      "buttons_data": "[[{'text': '📱 اشتراک\\u200cهای من', 'callback_data': 'my_subscriptions'}]]",
+      "metadata": "{'order_id': order.pk, 'referee_id': order.recipient_id, 'event': 'gift_referral_handover'}"
+    },
+    "positional": []
+  },
+  {
+    "file": "apps/referrals/tasks.py",
+    "line": 1092,
+    "function": "run_gamification_notifications",
+    "delivery": "_queue_once",
+    "conditions": [],
+    "arguments": {
+      "user": "challenge.user",
+      "brand_id": "challenge.brand_id",
+      "notification_type": "GamificationNotification.NotificationType.CHALLENGE_REMINDER",
+      "dedupe_key": "f'challenge-offer-reminder:{challenge.pk}'",
+      "text": "f'فقط {persian_number(remaining_hours)} ساعت فرصت دارید تا در چالش {escape(challenge.program.name)} شرکت کنید!'",
+      "buttons_data": "[[{'text': '🏆 بخش چالش\\u200cها', 'callback_data': 'active_challenges'}]]",
+      "metadata": "{'challenge_id': challenge.pk, 'event': 'challenge_offer_reminder'}"
+    },
+    "positional": []
+  },
+  {
+    "file": "apps/referrals/tasks.py",
+    "line": 1121,
+    "function": "run_gamification_notifications",
+    "delivery": "_queue_once",
+    "conditions": [],
+    "arguments": {
+      "user": "challenge.user",
+      "brand_id": "challenge.brand_id",
+      "notification_type": "GamificationNotification.NotificationType.CHALLENGE_REMINDER",
+      "dedupe_key": "f'{prefix}{challenge.pk}'",
+      "text": "f'یادآوری برای تکمیل چالش:\\n\\nتنها {persian_number(remaining_hours)} ساعت و {persian_number(left)} معرفی موفق برای دریافت امتیاز ویژه {escape(challenge.program.name)} فرصت دارید!\\n\\n{line}'",
+      "buttons_data": "[[{'text': '🏆 بخش چالش\\u200cها', 'callback_data': 'active_challenges'}]]",
+      "metadata": "{'challenge_id': challenge.pk, 'event': 'challenge_active_reminder', 'phase': phase}"
+    },
+    "positional": []
+  },
+  {
+    "file": "apps/subscriptions/lifecycle.py",
+    "line": 20,
+    "function": "queue_renewal_notice",
+    "delivery": "_queue_once",
+    "conditions": [],
+    "arguments": {
+      "user": "addition.subscription.owner",
+      "brand_id": "addition.subscription.brand_id",
+      "notification_type": "'custom'",
+      "dedupe_key": "f'renewal-completed:{addition.order_id}'",
+      "text": "renewal_success_text(addition.provider)",
+      "buttons_data": "[[{'text': '📱 مشاهده اشتراک', 'callback_data': f'subscription_details_{addition.subscription_id}'}]]",
+      "metadata": "{'event': 'renewal_completed', 'order_id': addition.order_id}"
+    },
+    "positional": []
+  },
+  {
+    "file": "apps/subscriptions/reminders.py",
+    "line": 133,
+    "function": "scan_subscription_warnings",
+    "delivery": "_queue_once",
+    "conditions": [],
+    "arguments": {
+      "user": "subscription.owner",
+      "brand_id": "subscription.brand_id",
+      "notification_type": "GamificationNotification.NotificationType.SUBSCRIPTION_LOW",
+      "dedupe_key": "key",
+      "text": "first_line + '\\n\\nهمین الان با معرفی فقط چند نفر در این سیستم می\\u200cتوانید هزینه اشتراک ماه بعدتان را کاهش دهید.'",
+      "buttons_data": "buttons",
+      "metadata": "{'event': 'subscription_low', 'subscription_id': subscription.pk, 'warning_cycle': warning_cycle(subscription), 'reason': kind}"
+    },
+    "positional": []
+  },
+  {
+    "file": "apps/subscriptions/tasks.py",
+    "line": 160,
+    "function": "provision_paid_order",
+    "delivery": "queue_operational_event",
+    "conditions": [
+      "subscription and subscription.status == Subscription.SubscriptionStatus.ACTIVE"
+    ],
+    "arguments": {
+      "brand_id": "order.brand_id",
+      "dedupe_key": "f'subscription-active:{subscription.pk}'",
+      "text": "f'✅ اشتراک فعال شد\\nسفارش: {order.order_number}\\nآیدی کاربر: {subscription.owner.telegram_id}'"
+    },
+    "positional": []
+  },
+  {
+    "file": "apps/subscriptions/tasks.py",
+    "line": 187,
+    "function": "provision_paid_order",
+    "delivery": "broadcast_message",
+    "conditions": [
+      "subscription and subscription.status == Subscription.SubscriptionStatus.ACTIVE"
+    ],
+    "arguments": {
+      "brand_id": "order.brand_id",
+      "user_ids": "list(telegram_ids)",
+      "text": "activation_text",
+      "buttons_data": "[[{'text': '📥 دریافت اکانت / لینک / QR', 'callback_data': f'get_config_{subscription.pk}'}], [{'text': '✏️ نام\\u200cگذاری این اشتراک', 'callback_data': f'rename_subscription_{subscription.pk}'}], [{'text': '📱 اشتراک\\u200cهای من', 'callback_data': 'my_subscriptions'}]]"
+    },
+    "positional": []
+  },
+  {
+    "file": "apps/subscriptions/tasks.py",
+    "line": 360,
+    "function": "notify",
+    "delivery": "queue_operational_event",
+    "conditions": [],
+    "arguments": {
+      "brand_id": "brand_id",
+      "dedupe_key": "f'plan-added:{order_pk}'",
+      "text": "f'✅ تمدید اشتراک تأیید شد\\nسفارش: {order_number}\\nآیدی کاربر: {telegram_id}'"
+    },
+    "positional": []
+  },
+  {
+    "file": "apps/support/academy.py",
+    "line": 36,
+    "function": "send_message",
+    "delivery": "send_message",
+    "conditions": [
+      "kind == 'text'"
+    ],
+    "arguments": {
+      "parse_mode": "None",
+      "entities": "[MessageEntity.model_validate(e) for e in payload.get('entities', [])]"
+    },
+    "positional": [
+      "chat_id",
+      "payload['text']"
+    ]
+  }
+]

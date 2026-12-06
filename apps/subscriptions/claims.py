@@ -6,7 +6,6 @@ from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.orders.models import Order
-
 from .models import Subscription, SubscriptionClaim
 
 

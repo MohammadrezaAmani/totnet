@@ -1,0 +1,49 @@
+شرح اصلاح تست‌ها و خطاهای واقعی
+
+تست‌های قدیمی با قرارداد جدید ورود، مالکیت هدیه، پروفایل کامل و پیام‌ها هماهنگ شدند؛ کنترل‌های مبلغ، مالکیت، مرز برند، عدم تکرار تراکنش و تحویل حفظ شدند. تست‌های پایه جدید چهار مورد به مجموعه اضافه کردند؛ هیچ تستی برای سبزشدن مجموعه حذف یا skip نشد.
+
+اصلاحات واقعی این دور:
+- امکان تأیید رسید در وضعیت processing و جلوگیری از تأیید دوباره سفارش پرداخت‌شده.
+- نمایش آمار مصرف اشتراک مجاز به جای بازگرداندن کاربر به منوی اشتراک‌ها.
+- جلوگیری از خطای معرف ناموجود در دریافت هدیه.
+- واردکردن settings در مسیر کارت کیف پول و محدودکردن گزینه‌های پرداخت به کارت‌به‌کارت.
+- حفظ خطای اصلی صف تحویل در صورت نبودن اشتراک؛ رفع متغیر مقداردهی‌نشده در گزارش خطا.
+- پیش‌فرض‌های قابل ویرایش و یک‌باراعمال‌شونده برای تصمیم‌های باز.
+
+هماهنگ‌کردن تست‌ها با الزامات جدید:
+apps/bot/handlers/start.py: Suppress an untranslated factory placeholder, preserving explicitly configured welcome copy.
+apps/bot/handlers/subscriptions.py: Usage button must render verified consumption, not silently return to the subscription menu.
+apps/bot/test_requested_flows.py: Toman-format assertions require a toman brand, not the default USD brand.
+apps/bot/test_registration.py: Returning complete users must have initial onboarding fields.
+apps/bot/test_registration.py: Returning-user fixture has selected a device.
+apps/bot/test_registration.py: An admitted but unfinished new user must complete name/device before returning to the main menu.
+apps/bot/test_registration.py: New requirement removes phone from onboarding; stale phone buttons must not restart it.
+apps/bot/test_registration.py: Own-contact validation still applies to explicit profile editing, rather than removed onboarding phone collection.
+apps/bot/test_registration.py: Current customer copy uses compact service specifications, while internal seller descriptions stay hidden.
+apps/bot/test_plan_picker.py: Bucket b is 61–99GB in normal service, not the older 40GB boundary.
+apps/bot/test_plan_picker.py: Royal 40GB belongs to its current 10–50GB bucket.
+apps/bot/test_plan_picker.py: Royal 60GB belongs to its current 51–99GB bucket.
+apps/bot/test_plan_picker.py: Normal 1-month catalog minimum is 30GB.
+apps/bot/test_plan_picker.py: Normal 3-month catalog minimum is 60GB, even while browsing.
+apps/bot/test_plan_picker.py: Use the highest existing current bucket, not a nonexistent older key.
+apps/bot/test_plan_picker.py: Ensure the ordered catalog fixture satisfies service eligibility.
+apps/bot/test_plan_picker.py: Distinct current volume ranges are needed to test navigation.
+apps/bot/test_plan_picker.py: Gift-days fixture must be a purchasable plan.
+apps/orders/test_checkout_links.py: Gift ownership transfer intentionally waits for recipient name and device completion.
+apps/orders/test_checkout_links.py: New gift recipient fixture must satisfy onboarding before expecting completed ownership transfer.
+apps/orders/test_checkout_selection_oct25.py: Migration 0009 changed the actual gift expiry default to 72 hours; unrelated to the 47-hour channel retention.
+apps/accounts/test_admin_delete.py: Django may redirect a missing scoped admin object; the essential invariant remains that the other brand customer is not deleted.
+apps/bot/test_receipt_display_20261024.py: Model doubles must expose Django primary key alias.
+apps/bot/test_subscription_delivery_oct24.py: Delivery double must expose plan relation identity.
+apps/referrals/tests.py: A decimal display of 8.00% is numerically 8%; retain the exact monetary assertions.
+apps/referrals/tests.py: To test persisted rate precedence, actually create a persisted override; no hardcoded category payout is introduced.
+apps/referrals/test_purchase_notifications.py: Paid gift confirmation already issues its one-to-one voucher; update that fixture rather than create a duplicate.
+
+موارد تکمیلی:
+- تمام کاربران هدیه و تحویل در fixture شرایط ثبت‌نام اولیه یا پروفایل خرید متناسب با مسیر را دارند؛ شرط واقعی پروفایل در تست مستقل همچنان بررسی می‌شود.
+- receipt در processing و جلوگیری از بیش‌پرداخت/تأیید مجدد در تست جدید بررسی می‌شود.
+- gift-transfer اعلان مستقل خودش را دارد؛ تست آن مالکیت واقعی Subscription و جایزه normal_point پردازش‌شده را می‌سازد.
+- پلن سه‌ماهه normal طبق سیاست فروش موجود غیرفعال است؛ تست انتخاب کاربران از پلن دوماهه مجاز استفاده می‌کند.
+- عدم ارسال URL اتصال حساس در اعلان خودکار حفظ شد؛ دریافت تنظیمات مسیر مستقل دارد.
+- عبارت‌های UI با قرارداد فعلی تطبیق داده شدند، بدون تغییر کنترل مبالغ.
+- حافظه/صف تست جداست؛ HTTP MockTransport و Telegram RecordingSession تماس‌های خارجی را شبیه‌سازی می‌کنند. خطوط INFO دارای URL واقعی در لاگ، نتیجه MockTransport هستند.

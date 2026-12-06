@@ -160,13 +160,8 @@ class BotAnalytics(models.Model):
 
 class BehaviorEvent(models.Model):
     """Structured choices/outcomes, without collecting free-text personal input."""
-
-    brand = models.ForeignKey(
-        "brands.Brand", on_delete=models.CASCADE, related_name="behavior_events"
-    )
-    user = models.ForeignKey(
-        "accounts.User", on_delete=models.CASCADE, related_name="behavior_events"
-    )
+    brand = models.ForeignKey("brands.Brand", on_delete=models.CASCADE, related_name="behavior_events")
+    user = models.ForeignKey("accounts.User", on_delete=models.CASCADE, related_name="behavior_events")
     event = models.CharField(max_length=80)
     value = models.CharField(max_length=120, blank=True)
     outcome = models.CharField(max_length=20, default="received")
@@ -177,19 +172,27 @@ class BehaviorEvent(models.Model):
     class Meta:
         db_table = "bot_behavior_events"
         ordering = ["-created_at"]
-        indexes = [
-            models.Index(fields=["brand", "event", "created_at"]),
-            models.Index(fields=["user", "created_at"]),
-        ]
+        indexes = [models.Index(fields=["brand", "event", "created_at"]), models.Index(fields=["user", "created_at"])]
+
+
+class LeadSegment(models.Model):
+    user = models.ForeignKey("accounts.User", on_delete=models.CASCADE)
+    brand = models.ForeignKey("brands.Brand", on_delete=models.CASCADE)
+    key = models.CharField(max_length=60)
+    checked_at = models.DateTimeField()
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["user", "key"], name="unique_current_lead_segment")]
+        indexes = [models.Index(fields=["brand", "key"])]
 
 
 class OperationalNotice(models.Model):
-    brand = models.ForeignKey(
-        "brands.Brand", on_delete=models.CASCADE, related_name="operational_notices"
-    )
+    brand = models.ForeignKey("brands.Brand", on_delete=models.CASCADE,
+                              related_name="operational_notices")
     dedupe_key = models.CharField(max_length=200, unique=True)
     text = models.TextField()
     telegram_message_id = models.BigIntegerField(null=True, blank=True)
+    deleted_at = models.DateTimeField(null=True, blank=True)
+    telegram_chat_id = models.CharField(max_length=100, blank=True)
     delivery_claimed_at = models.DateTimeField(null=True, blank=True)
     sent_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -197,8 +200,4 @@ class OperationalNotice(models.Model):
     class Meta:
         db_table = "bot_operational_notices"
         ordering = ("created_at", "pk")
-        indexes = [
-            models.Index(
-                fields=["sent_at", "created_at"], name="ops_notice_pending_idx"
-            )
-        ]
+        indexes = [models.Index(fields=["sent_at", "created_at"], name="ops_notice_pending_idx")]

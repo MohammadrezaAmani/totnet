@@ -16,22 +16,17 @@ from apps.referrals.tasks import delete_expired_referrer_join_messages
 class ReferrerJoinMessageDeletionTests(TestCase):
     def setUp(self):
         self.brand = Brand.objects.create(
-            name="Delete join test",
-            slug=f"join-expiry-{uuid.uuid4().hex[:8]}",
-            bot_token="123456:ABCDEF",
-            currency="T",
+            name="Delete join test", slug=f"join-expiry-{uuid.uuid4().hex[:8]}",
+            bot_token="123456:ABCDEF", currency="T",
         )
         self.user = User.objects.create_user(
             username=f"inviter-{uuid.uuid4().hex[:6]}",
-            telegram_id=818181,
-            brand=self.brand,
+            telegram_id=818181, brand=self.brand,
         )
 
     def notice(self, *, age_hours, event="referral_joined", message_id=99):
         return GamificationNotification.objects.create(
-            user=self.user,
-            brand=self.brand,
-            notification_type="custom",
+            user=self.user, brand=self.brand, notification_type="custom",
             dedupe_key=f"test-{uuid.uuid4().hex}",
             sent_at=timezone.now() - timedelta(hours=age_hours),
             metadata={"event": event, "telegram_message_id": message_id},

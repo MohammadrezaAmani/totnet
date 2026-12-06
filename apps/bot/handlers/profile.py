@@ -9,29 +9,26 @@ from datetime import date
 from html import escape
 
 import jdatetime
-from aiogram import types
 from asgiref.sync import sync_to_async
+
+from aiogram import types
 from django.db.models import Q
 from django.utils import timezone
 
 from apps.accounts.models import UserProfile
 from apps.bot.models import BotState
-from apps.referrals.selectors import pill_progress, reward_summary
 from apps.subscriptions.models import Subscription, SubscriptionClaim
-from utils.phone import is_valid_iranian_phone, normalize_iranian_phone
+from apps.referrals.selectors import reward_summary, pill_progress
 
 from .base import BaseHandler
+from utils.phone import normalize_iranian_phone, is_valid_iranian_phone
 
 logger = logging.getLogger(__name__)
 
 
 def _profile_pill_message(remaining: int) -> str:
-    count = str(remaining).translate(str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹"))
-    return (
-        "پروفایل شما تکمیل شد\n\n"
-        "یک 💊 دریافت کردید\n"
-        f"🦠دریافت تنها{count} قرص لازمه تا نقد شدن کامل یک امتیاز"
-    )
+    """Legacy caller compatibility: profile completion no longer promises a reward."""
+    return "✅ پروفایل شما تکمیل شد."
 
 
 class ProfileHandler(BaseHandler):
@@ -76,6 +73,8 @@ class ProfileHandler(BaseHandler):
             or "ثبت نشده"
         )
         pills = await pill_progress(user_id=user.pk, brand_id=self.brand.pk)
+        from apps.bot.clinic_ui import account_progress
+        account_display = await account_progress(user, self.brand)
 
         from apps.orders.models import Wallet
 
@@ -92,56 +91,33 @@ class ProfileHandler(BaseHandler):
         )
 
         from utils.jalali import jalali_date
-
         acceptance_date = jalali_date(user.created_at)
-        text = f"""👤 <b>پروفایل من</b>
-━━━━━━━━━━━━━━━━━━
-👨‍💼 نام: {escape(user.full_name or user.first_name or "ثبت نشده")}
-📱 تلفن: {escape(user.phone_number or "ثبت نشده")}
-📅 تاریخ پذیرش در مطب: {acceptance_date}
-"""
-        if birth_label:
-            text += f"\n🎂 تاریخ تولد: {escape(str(birth_label))}"
+        text = ("👤 <b>پروفایل من</b>\n"
+            f"نام: {escape(user.full_name or user.first_name or 'ثبت نشده')}\n"
+            f"🔬 مدرک پزشک: {escape(rewards['level_title'])}\n\n"
+            "<b>اطلاعات شخصی</b>\n"
+            f"📱 تلفن: {escape(user.phone_number or 'ثبت نشده')}\n"
+            f"🎂 تاریخ تولد: {birth_label}\n"
+            f"📍 محل زندگی: {escape(profile.living_location or 'ثبت نشده')}\n"
+            f"💻 دستگاه‌ها: {device_label}\n"
+            f"📅 تاریخ پذیرش: {acceptance_date}\n\n"
+            "<b>وضعیت حساب</b>\n"
+            f"🩺 اشتراک فعال: {subscription_count}\n"
+            + (f"⏳ در انتظار بررسی: {pending_claim_count}\n" if pending_claim_count else '')
+            + f"💰 کیف پول: {self.format_price(wallet_balance,self.brand.currency)}\n\n"
+            + account_display)
 
-        if profile.living_location:
-            text += f"\n🏠 محل زندگی: {escape(profile.living_location)}"
+        keyboard = self.create_keyboard([
+            [{"text":"✏️ ویرایش پروفایل","callback_data":"edit_profile"}],
+            [{"text":"📱 اشتراک‌های من","callback_data":"my_subscriptions"},
+             {"text":"👥 معرفی دوستان","callback_data":"referral_system"}],
+            [{"text":"➕ ثبت اشتراک فعلی","callback_data":"register_existing_subscription"},
+             {"text":"🎯 نحوه کسب امتیاز","callback_data":"how_to_earn"}],
+            [{"text":"💰 کیف پول","callback_data":"wallet"},
+             {"text":"🔙 بازگشت","callback_data":"main_menu"}],
+        ])
 
-        if device_label:
-            text += f"\n📱 دستگاه‌ها: {device_label}"
-
-        text += f"""
-
-        ━━━━━━━━━━━━━━━━━━
-        📊 <b>وضعیت حساب</b>
-
-        ✅ اشتراک‌های فعال: {subscription_count}
-        ⏳ درخواست‌های در انتظار بررسی: {pending_claim_count}
-        🏅 سطح کاربری: {escape(rewards["level_title"])}
-        💊 قرص تا نقد شدن کامل امتیاز: {pills["remaining"]}
-        💰 موجودی نقد کیف پول: {self.format_price(wallet_balance, self.brand.currency)}
-        ━━━━━━━━━━━━━━━━━━
-        """
-
-        keyboard = self.create_keyboard(
-            [
-                [
-                    {
-                        "text": "🎁 تکمیل امتیازی پروفایل",
-                        "callback_data": "complete_profile",
-                    }
-                ],
-                [{"text": "✏️ ویرایش پروفایل", "callback_data": "edit_profile"}],
-                [
-                    {"text": "📱 اشتراک‌های من", "callback_data": "my_subscriptions"},
-                    {"text": "👥 معرفی دوستان", "callback_data": "referral_system"},
-                ],
-                [{"text": "🎯 نحوه کسب امتیاز", "callback_data": "how_to_earn"}],
-                [{"text": "💰 کیف پول", "callback_data": "wallet"}],
-                [{"text": "🔙 بازگشت", "callback_data": "main_menu"}],
-            ]
-        )
-
-        await self._render(callback, text, keyboard)
+        await self.render_navigation(callback.message.chat.id,user,text,keyboard,source_message_id=callback.message.message_id)
         await callback.answer()
 
     async def edit_profile(self, callback: types.CallbackQuery):
@@ -157,28 +133,20 @@ class ProfileHandler(BaseHandler):
 کدام بخش را می‌خواهید تغییر دهید یا تکمیل کنید؟
         """
 
-        keyboard = self.create_keyboard(
+        keyboard = self.create_keyboard([
             [
-                [
-                    {
-                        "text": "🎁 تکمیل پروفایل و دریافت قرص",
-                        "callback_data": "complete_profile",
-                    }
-                ],
-                [
-                    {"text": "🎂 تاریخ تولد", "callback_data": "edit_birth_date"},
-                    {"text": "👨‍💼 نام کامل", "callback_data": "edit_full_name"},
-                ],
-                [
-                    {"text": "📱 شماره تلفن", "callback_data": "edit_phone"},
-                    {"text": "📍 استان محل زندگی", "callback_data": "edit_locations"},
-                ],
-                [
-                    {"text": "📱 دستگاه‌ها", "callback_data": "edit_device"},
-                ],
-                [{"text": "🔙 بازگشت", "callback_data": "my_profile"}],
-            ]
-        )
+                {"text": "🎂 تاریخ تولد", "callback_data": "edit_birth_date"},
+                {"text": "👨‍💼 نام کامل", "callback_data": "edit_full_name"},
+            ],
+            [
+                {"text": "📱 شماره تلفن", "callback_data": "edit_phone"},
+                {"text": "📍 استان محل زندگی", "callback_data": "edit_locations"},
+            ],
+            [
+                {"text": "📱 دستگاه‌ها", "callback_data": "edit_device"},
+            ],
+            [{"text": "🔙 بازگشت", "callback_data": "my_profile"}],
+        ])
 
         await self._render(callback, text, keyboard)
         await callback.answer()
@@ -243,18 +211,21 @@ class ProfileHandler(BaseHandler):
 
     async def begin_completion(self, callback):
         user, _ = await self.get_or_create_user(callback.from_user)
+        from apps.accounts.profile_policy import completion_fields
+        fields = await sync_to_async(completion_fields)(self.brand.pk)
+        if not user.full_name:fields=("full_name",)+tuple(fields)
+        first_field = fields[0]
         await self.update_user_state(user, BotState.StateType.PROFILE_EDIT)
         await self.update_user_state(
             user,
             BotState.StateType.PROFILE_EDIT,
-            {"completion_flow": True, "field": "birth_date", "step": "waiting_input"},
+            {"completion_flow": True, "completion_fields": list(fields), "field": first_field, "step": "waiting_input"},
         )
         await self._render(
             callback,
-            self.FIELD_PROMPTS["birth_date"],
+            self.FIELD_PROMPTS[first_field],
             self.get_back_keyboard("edit_profile"),
         )
-        await self.remember_profile_prompt(user, callback.message.message_id)
         await callback.answer()
 
     async def request_field_update(self, callback, field):
@@ -262,7 +233,9 @@ class ProfileHandler(BaseHandler):
             await callback.answer("فیلد نامعتبر است.")
             return
         user, _ = await self.get_or_create_user(callback.from_user)
-        await self.clear_previous_keyboard(callback.message.chat.id, user)
+        from apps.accounts.profile_policy import completion_fields
+        fields = await sync_to_async(completion_fields)(self.brand.pk)
+        first_field = fields[0]
         await self.update_user_state(user, BotState.StateType.PROFILE_EDIT)
         await self.update_user_state(
             user,
@@ -272,7 +245,6 @@ class ProfileHandler(BaseHandler):
         await self._render(
             callback, self.FIELD_PROMPTS[field], self.get_back_keyboard("edit_profile")
         )
-        await self.remember_profile_prompt(user, callback.message.message_id)
         await callback.answer()
 
     async def handle_profile_contact(self, message, user, state):
@@ -313,7 +285,7 @@ class ProfileHandler(BaseHandler):
                 if born > timezone.localdate() or born.year < 1900:
                     raise ValueError()
                 user.birth_date = born
-            except ValueError, OverflowError:
+            except (ValueError, OverflowError):
                 error = "تاریخ تولد معتبر نیست؛ آن را به شکل سال/ماه/روز وارد کنید."
         elif field == "phone":
             phone = normalize_iranian_phone(value)
@@ -331,7 +303,6 @@ class ProfileHandler(BaseHandler):
         else:
             error = "ابتدا فیلد موردنظر را از منو انتخاب کنید."
         if error:
-            await self._remove_user_input(message)
             await self.send_profile_prompt(
                 message.chat.id,
                 user,
@@ -340,20 +311,24 @@ class ProfileHandler(BaseHandler):
             )
             return
         if profile:
-            await profile.asave(update_fields=["living_location", "updated_at"])
+            await profile.asave(
+                update_fields=["living_location", "updated_at"]
+            )
         else:
             field_name = {"phone": "phone_number"}.get(field, field)
             await user.asave(update_fields=[field_name, "updated_at"])
-        await self._remove_user_input(message)
+        from apps.accounts.profile_policy import completion_fields, resume_paid_orders
+        fields = tuple(state.state_data.get("completion_fields") or await sync_to_async(completion_fields)(self.brand.pk))
+        await sync_to_async(resume_paid_orders)(user.pk, self.brand.pk)
         if (
             state.state_data.get("completion_flow")
-            and field in self.COMPLETION_FIELDS[:-1]
+            and field in fields[:-1]
         ):
-            next_field = self.COMPLETION_FIELDS[self.COMPLETION_FIELDS.index(field) + 1]
+            next_field = fields[fields.index(field) + 1]
             await self.update_user_state(
                 user,
                 BotState.StateType.PROFILE_EDIT,
-                {"completion_flow": True, "field": next_field, "step": "waiting_input"},
+                {"completion_flow": True, "completion_fields": list(fields), "field": next_field, "step": "waiting_input"},
             )
             await self.send_profile_prompt(
                 message.chat.id,
@@ -362,20 +337,12 @@ class ProfileHandler(BaseHandler):
                 self.get_back_keyboard("edit_profile"),
             )
             return
-        from apps.referrals.services import grant_profile_completion_pill
-
-        remaining = await sync_to_async(grant_profile_completion_pill)(
-            user_id=user.pk, brand_id=self.brand.pk
-        )
         await self.clear_previous_keyboard(message.chat.id, user)
         await self.update_user_state(user, BotState.StateType.MAIN_MENU)
-        text = (
-            _profile_pill_message(remaining)
-            if remaining is not None
-            else "✅ پروفایل شما ذخیره شد."
-        )
-        await self.send_message_with_keyboard(
+        text = "✅ پروفایل شما ذخیره شد."
+        await self.send_profile_prompt(
             message.chat.id,
+            user,
             text,
             self.create_keyboard(
                 [
@@ -386,15 +353,10 @@ class ProfileHandler(BaseHandler):
         )
 
     async def _render(self, callback, text, keyboard):
-        """Always edit single bot message"""
-        try:
-            await self.edit_message_with_keyboard(
-                callback.message.chat.id, callback.message.message_id, text, keyboard
-            )
-        except Exception:
-            await self.send_message_with_keyboard(
-                callback.message.chat.id, text, keyboard
-            )
+        """Edit and remember the real active card, including a replacement ID."""
+        user, _ = await self.get_or_create_user(callback.from_user)
+        return await self.render_navigation(callback.message.chat.id,user,text,keyboard,
+            source_message_id=callback.message.message_id)
 
     async def _render_message(self, message, text, keyboard):
         """Replace user message context with single bot message"""

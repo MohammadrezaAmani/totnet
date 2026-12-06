@@ -30,7 +30,7 @@ class RequestedBotFlowTests(TestCase):
     def setUp(self):
         cache.clear()
         self.brand = Brand.objects.create(
-            name="Test",
+            name="Test", currency="T",
             slug="requested-flows",
             bot_token="test-token",
             bot_username="example_bot",
@@ -39,6 +39,8 @@ class RequestedBotFlowTests(TestCase):
         self.user = User.objects.create_user(
             username="test-user", brand=self.brand, telegram_id=123
         )
+        from apps.referrals.models import ReferralAccessPolicy
+        ReferralAccessPolicy.objects.create(brand=self.brand, is_active=False)
         self.bot = MagicMock()
         self.bot.edit_message_text = AsyncMock()
         self.bot.send_photo = AsyncMock()
@@ -90,7 +92,7 @@ class RequestedBotFlowTests(TestCase):
                 )
 
     def test_referral_media_captions_keep_personal_link_when_truncated(self):
-        ReferralLink.objects.create(user=self.user, brand=self.brand, code="MYCODE")
+        ReferralLink.objects.create(user=self.user, brand=self.brand, code="MYCODE", is_default=True)
         handler = self.handler(ReferralsHandler)
         for material_type, field, sender in (
             ("banner", "image", self.bot.send_photo),
@@ -119,7 +121,7 @@ class RequestedBotFlowTests(TestCase):
                 self.assertEqual(sender.call_args.kwargs["parse_mode"], "HTML")
 
     def test_referral_text_contains_personal_link(self):
-        ReferralLink.objects.create(user=self.user, brand=self.brand, code="TEXTCODE")
+        ReferralLink.objects.create(user=self.user, brand=self.brand, code="TEXTCODE", is_default=True)
         material = MarketingMaterial.objects.create(
             brand=self.brand,
             name="Suggested text",
@@ -192,4 +194,4 @@ class RequestedBotFlowTests(TestCase):
         text = self.bot.edit_message_text.call_args.kwargs["text"]
         self.assertIn("جمع کل تخفیفات نقدی خرج‌شده:</b> 0 تومان", text)
         self.assertIn("قرص‌های موجود در جعبه فعلی: 1", text)
-        self.assertIn("امتیاز نقدشونده: 0 تومان", text)
+        self.assertIn("امتیاز نقد فعلی (کیف پول): 0 تومان", text)

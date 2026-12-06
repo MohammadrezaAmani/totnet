@@ -2,30 +2,30 @@
 Admin configuration for referrals app
 """
 
-from urllib.parse import urlencode
-
 from django.contrib import admin
 from django.db.models import Count
 from django.urls import reverse
-from django.utils.html import format_html
-
+from urllib.parse import urlencode
 from apps.accounts.admin_delete import ForceDeleteAdminMixin
+from django.utils.html import format_html
 
 from .models import (
     Achievement,
-    ChallengeBroadcast,
     ChallengeProgram,
     ChallengeReferralEvent,
     ChallengeTier,
+    ChallengeBroadcast,
     GamificationNotification,
     LoyaltyProgram,
     MarketingMaterial,
-    NotificationRule,
+    MarketingUnlock,
+    ReferralAccessPolicy,
     Referral,
     ReferralClick,
     ReferralLevel,
     ReferralLink,
     ReferralProgram,
+    ServiceRewardRate,
     ReferralReward,
     ReferralStats,
     RewardAccount,
@@ -34,8 +34,8 @@ from .models import (
     RewardPointLedger,
     RewardRedemption,
     RewardService,
-    ServiceRewardRate,
     ServiceSurvey,
+    NotificationRule,
     UserAchievement,
     UserChallenge,
 )
@@ -173,14 +173,7 @@ class ReferralLinkAdmin(ScopedReferralAdmin):
         "created_at",
     )
     list_filter = ("is_active", "brand")
-    search_fields = (
-        "code",
-        "campaign_name",
-        "source",
-        "user__username",
-        "brand__name",
-        "welcome_coupon__code",
-    )
+    search_fields = ("code", "campaign_name", "source", "user__username", "brand__name", "welcome_coupon__code")
     readonly_fields = (
         "click_count",
         "conversion_count",
@@ -202,26 +195,16 @@ class ReferralClickAdmin(ScopedReferralAdmin):
     """Browsable per-link visitor ledger for named and ownerless invite links."""
 
     list_display = (
-        "visitor",
-        "visitor_telegram_id",
-        "link",
-        "brand",
-        "is_registration",
-        "created_at",
+        "visitor", "visitor_telegram_id", "link", "brand", "is_registration", "created_at",
     )
     list_display_links = ("visitor",)
     list_select_related = ("visitor", "link", "brand")
     list_filter = (
-        "is_registration",
-        "brand",
-        ("link", admin.RelatedOnlyFieldListFilter),
+        "is_registration", "brand", ("link", admin.RelatedOnlyFieldListFilter),
     )
     search_fields = (
-        "visitor__username",
-        "visitor__full_name",
-        "visitor__telegram_id",
-        "link__code",
-        "link__campaign_name",
+        "visitor__username", "visitor__full_name", "visitor__telegram_id",
+        "link__code", "link__campaign_name",
     )
     readonly_fields = ("link", "visitor", "brand", "is_registration", "created_at")
     date_hierarchy = "created_at"
@@ -389,9 +372,10 @@ class MarketingMaterialAdmin(ScopedReferralAdmin):
         "material_type",
         "is_active",
         "usage_count",
+        "unlock_referrals",
         "created_at",
     )
-    list_filter = ("material_type", "is_active", "brand")
+    list_filter = ("material_type", "is_active", "brand", "notify_on_unlock")
     search_fields = ("brand__name", "name", "description")
 
     def get_queryset(self, request):
@@ -621,7 +605,7 @@ class RewardRedemptionAdmin(LedgerAdmin):
 
 class ChallengeTierInline(admin.TabularInline):
     model = ChallengeTier
-    fields = ("target_referrals", "entry_fee", "display_order", "is_active")
+    fields = ("target_referrals", "entry_fee", "duration_days", "display_order", "is_active")
     extra = 0
 
 
@@ -635,10 +619,8 @@ class ChallengeProgramAdmin(ScopedReferralAdmin):
         "offer_trigger",
         "offer_delay_minutes",
         "duration_days",
-        "offer_valid_hours",
-        "offer_reminder_after_hours",
-        "active_reminder_first_after_hours",
-        "active_reminder_final_after_hours",
+        "offer_valid_hours", "offer_reminder_after_hours",
+        "active_reminder_first_after_hours", "active_reminder_final_after_hours",
         "success_multiplier",
         "failure_multiplier",
         "require_referral_join_during_challenge",
@@ -660,38 +642,20 @@ class ChallengeProgramAdmin(ScopedReferralAdmin):
 
 @admin.register(ChallengeBroadcast)
 class ChallengeBroadcastAdmin(ScopedReferralAdmin):
-    list_display = (
-        "program",
-        "status",
-        "eligible_count",
-        "scanned_count",
-        "queued_count",
-        "created_at",
-        "finished_at",
-    )
+    list_display = ("program", "status", "eligible_count", "scanned_count",
+                    "queued_count", "created_at", "finished_at")
     list_filter = ("status", "program__brand")
-    readonly_fields = (
-        "program",
-        "started_by",
-        "status",
-        "eligible_count",
-        "scanned_count",
-        "queued_count",
-        "last_user_id",
-        "created_at",
-        "updated_at",
-        "finished_at",
-    )
+    readonly_fields = ("program", "started_by", "status", "eligible_count",
+                       "scanned_count", "queued_count", "last_user_id",
+                       "created_at", "updated_at", "finished_at")
 
     def has_add_permission(self, request):
         return False
 
     def get_queryset(self, request):
         qs = super().get_queryset(request)
-        return (
-            qs
-            if request.user.is_superuser
-            else qs.filter(program__brand__in=request.user.admin_brands.all())
+        return qs if request.user.is_superuser else qs.filter(
+            program__brand__in=request.user.admin_brands.all()
         )
 
 
@@ -846,6 +810,12 @@ class NotificationRuleAdmin(ScopedReferralAdmin):
     list_editable = ("is_active",)
     readonly_fields = ("created_at", "updated_at", "delivered")
 
+    def formfield_for_choice_field(self, db_field, request, **kwargs):
+        retired = {"kind": "profile_completion", "button_action": "complete_profile"}
+        if db_field.name in retired:
+            kwargs["choices"] = [(value,label) for value,label in db_field.choices if value != retired[db_field.name]]
+        return super().formfield_for_choice_field(db_field, request, **kwargs)
+
     @admin.display(description="تحویل موفق / کل")
     def delivered(self, obj):
         return f"{obj.deliveries.filter(sent_at__isnull=False).count()} / {obj.deliveries.count()}"
@@ -867,11 +837,26 @@ class ServiceRewardRateAdmin(ScopedReferralAdmin):
     list_display = ("brand", "service_category", "plan_type", "percent", "is_active")
     list_filter = ("brand", "service_category", "plan_type", "is_active")
     list_editable = ("percent", "is_active")
+    def get_queryset(self, request):
+        qs = super().get_queryset(request)
+        return qs if request.user.is_superuser else qs.filter(brand__in=request.user.admin_brands.all())
+
+
+@admin.register(ReferralAccessPolicy)
+class ReferralAccessPolicyAdmin(ScopedReferralAdmin):
+    list_display = ("brand", "is_active", "delay_hours", "updated_at")
 
     def get_queryset(self, request):
         qs = super().get_queryset(request)
-        return (
-            qs
-            if request.user.is_superuser
-            else qs.filter(brand__in=request.user.admin_brands.all())
-        )
+        return qs if request.user.is_superuser else qs.filter(brand__in=request.user.admin_brands.all())
+
+
+@admin.register(MarketingUnlock)
+class MarketingUnlockAdmin(LedgerAdmin):
+    list_display = ("brand", "user", "material", "unlocked_at")
+    list_filter = ("brand", "material")
+    search_fields = ("user__telegram_id", "material__name")
+
+    def get_queryset(self, request):
+        qs = super().get_queryset(request)
+        return qs if request.user.is_superuser else qs.filter(brand__in=request.user.admin_brands.all())

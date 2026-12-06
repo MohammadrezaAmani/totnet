@@ -21,7 +21,7 @@ x-app-env: &app-env
   TZ: UTC
 
 x-app-service: &app-service
-  image: totnet-app:local
+  image: totnet-app:${COMPOSE_PROJECT_NAME:-totnet}
   build:
     context: .
     dockerfile: Dockerfile
@@ -105,6 +105,9 @@ services:
       - ${WEB_TIMEOUT:-90}
       - --access-logfile
       - "-"
+      # Never log the private SMS Relay URL, even outside Django's log filter.
+      - --access-logformat
+      - "%(h)s %(m)s %(s)s %(L)s"
       - --error-logfile
       - "-"
     ports:

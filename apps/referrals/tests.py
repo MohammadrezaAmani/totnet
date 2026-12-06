@@ -1,11 +1,11 @@
 import uuid
+from django.utils import timezone
 from datetime import timedelta
 from decimal import Decimal
 from unittest.mock import patch
 
 from django.core.management import call_command
 from django.test import TestCase
-from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.brands.models import Brand
@@ -17,12 +17,15 @@ from apps.referrals.models import (
     Referral,
     ReferralClick,
     ReferralLink,
+    ReferralLevel,
     ReferralProgram,
     ReferralReward,
     RewardAccount,
-    RewardBoxCapacity,
-    RewardService,
     UserChallenge,
+    RewardBoxCapacity,
+    RewardPointBox,
+    RewardPointLedger,
+    RewardService,
 )
 from apps.referrals.services import (
     AchievementClaimError,
@@ -30,6 +33,7 @@ from apps.referrals.services import (
     award_level_one_referral_for_payment,
     claim_user_achievement,
     refresh_user_achievements,
+    set_active_reference_service,
     track_referral_click,
 )
 from apps.subscriptions.models import SubscriptionPlan
@@ -76,24 +80,16 @@ class DefaultGamificationSetupTests(TestCase):
         self.assertEqual(service.plan_id, plan.pk)
         self.assertEqual(service.free_points, Decimal("10"))
         self.assertEqual(
-            list(
-                RewardBoxCapacity.objects.filter(service=service).values_list(
-                    "capacity", flat=True
-                )
-            ),
+            list(RewardBoxCapacity.objects.filter(service=service).values_list("capacity", flat=True)),
             [Decimal("10")],
         )
         self.assertEqual(program.levels.count(), 3)
-        self.assertEqual(
-            Achievement.objects.filter(brand=brand, is_active=True).count(), 7
-        )
+        self.assertEqual(Achievement.objects.filter(brand=brand, is_active=True).count(), 7)
 
         call_command("setup_default_gamification", brand=brand.slug, verbosity=0)
         self.assertEqual(RewardService.objects.filter(brand=brand).count(), 1)
         self.assertEqual(program.levels.count(), 3)
-        self.assertEqual(
-            Achievement.objects.filter(brand=brand, is_active=True).count(), 7
-        )
+        self.assertEqual(Achievement.objects.filter(brand=brand, is_active=True).count(), 7)
 
 
 class ReferralAttributionTests(TestCase):
@@ -245,9 +241,7 @@ class AchievementTests(TestCase):
                 brand_id=self.brand.pk,
                 achievement_id=self.achievement.pk,
             )
-        self.assertFalse(
-            Wallet.objects.filter(user=self.user, brand=self.brand).exists()
-        )
+        self.assertFalse(Wallet.objects.filter(user=self.user, brand=self.brand).exists())
 
 
 class ReferralCashPointTests(TestCase):
@@ -316,16 +310,12 @@ class ReferralCashPointTests(TestCase):
         for amount in ("100.00", "50.00", "25.00"):
             _order, payment = self._purchase(amount)
             self.assertEqual(
-                award_level_one_referral_for_payment(
-                    payment_id=str(payment.payment_id)
-                ),
+                award_level_one_referral_for_payment(payment_id=str(payment.payment_id)),
                 Decimal("1"),
             )
 
         rewards = list(
-            ReferralReward.objects.filter(user=self.referrer).order_by(
-                "created_at", "pk"
-            )
+            ReferralReward.objects.filter(user=self.referrer).order_by("created_at", "pk")
         )
         self.assertEqual(len(rewards), 3)
         self.assertEqual([reward.cash_value for reward in rewards], expected_values)
@@ -347,41 +337,27 @@ class ReferralCashPointTests(TestCase):
                 self.plan.duration_unit = SubscriptionPlan.DurationUnit.MONTHS
                 self.plan.duration_value = months
                 self.plan.max_users = users
-                self.plan.save(
-                    update_fields=(
-                        "plan_type",
-                        "service_category",
-                        "duration_unit",
-                        "duration_value",
-                        "max_users",
-                    )
-                )
+                self.plan.save(update_fields=("plan_type", "service_category", "duration_unit", "duration_value", "max_users"))
                 _order, payment = self._purchase("100.00")
-                self.assertEqual(
-                    award_level_one_referral_for_payment(
-                        payment_id=str(payment.payment_id)
-                    ),
-                    Decimal("1"),
-                )
+                self.assertEqual(award_level_one_referral_for_payment(payment_id=str(payment.payment_id)), Decimal("1"))
                 reward = ReferralReward.objects.get(order=payment.order)
                 self.assertEqual(reward.cash_value, Decimal("8.00"))
-                self.assertIn("8%", reward.notes)
+                self.assertRegex(reward.notes, r"8(?:\.0+)?%")
 
     def test_royal_unlimited_uses_service_rate_without_hardcoded_four_percent(self):
         from apps.subscriptions.policy import effective_reward_percent
-
         self.plan.plan_type = SubscriptionPlan.PlanType.UNLIMITED
         self.plan.service_category = SubscriptionPlan.ServiceCategory.ROYAL
         self.plan.save(update_fields=("plan_type", "service_category"))
         _order, payment = self._purchase("100.00")
-        self.assertEqual(
-            effective_reward_percent(payment.order, Decimal("13")), Decimal("8")
-        )
+        from apps.referrals.models import ServiceRewardRate
+        ServiceRewardRate.objects.update_or_create(brand=self.brand,service_category=self.plan.service_category,plan_type="all",defaults={"percent":8,"is_active":True})
+        self.assertEqual(effective_reward_percent(payment.order, Decimal("13")), Decimal("8"))
         self.plan.service_category = SubscriptionPlan.ServiceCategory.NORMAL
         self.plan.save(update_fields=("service_category",))
-        self.assertEqual(
-            effective_reward_percent(payment.order, Decimal("13")), Decimal("8")
-        )
+        from apps.referrals.models import ServiceRewardRate
+        ServiceRewardRate.objects.update_or_create(brand=self.brand,service_category=self.plan.service_category,plan_type="all",defaults={"percent":8,"is_active":True})
+        self.assertEqual(effective_reward_percent(payment.order, Decimal("13")), Decimal("8"))
 
     def test_partial_payment_does_not_award_full_order_early(self):
         order = Order.objects.create(
@@ -424,16 +400,12 @@ class ReferralCashPointTests(TestCase):
             award_level_one_referral_for_payment(payment_id=str(second.payment_id)),
             Decimal("1"),
         )
-        self.assertEqual(
-            ReferralReward.objects.get(order=order).cash_value, Decimal("8.00")
-        )
+        self.assertEqual(ReferralReward.objects.get(order=order).cash_value, Decimal("8.00"))
 
     def test_reward_processing_is_idempotent_per_order(self):
         _order, payment = self._purchase("100.00")
         first = award_level_one_referral_for_payment(payment_id=str(payment.payment_id))
-        duplicate = award_level_one_referral_for_payment(
-            payment_id=str(payment.payment_id)
-        )
+        duplicate = award_level_one_referral_for_payment(payment_id=str(payment.payment_id))
         self.assertEqual(first, Decimal("1"))
         self.assertEqual(duplicate, Decimal("0"))
         self.assertEqual(ReferralReward.objects.count(), 1)
@@ -454,10 +426,8 @@ class PropzinoChallengeTests(TestCase):
         from apps.orders.models import PaymentCard
 
         self.brand = Brand.objects.create(
-            name="Challenge Test",
-            slug=f"challenge-test-{uuid.uuid4().hex[:8]}",
-            contact_email="challenge@example.invalid",
-            bot_token=f"token-{uuid.uuid4().hex}",
+            name="Challenge Test", slug=f"challenge-test-{uuid.uuid4().hex[:8]}",
+            contact_email="challenge@example.invalid", bot_token=f"token-{uuid.uuid4().hex}",
             currency="USD",
         )
         self.referrer = User.objects.create_user(
@@ -470,109 +440,74 @@ class PropzinoChallengeTests(TestCase):
             user=self.referrer, brand=self.brand, code=f"c-{uuid.uuid4().hex[:8]}"
         )
         self.plan = SubscriptionPlan.objects.create(
-            brand=self.brand,
-            name="Purchase",
-            price=Decimal("100.00"),
-            upstream_cost=Decimal("40.00"),
-            currency="USD",
-            duration_value=30,
+            brand=self.brand, name="Purchase", price=Decimal("100.00"),
+            upstream_cost=Decimal("40.00"), currency="USD", duration_value=30,
             duration_unit=SubscriptionPlan.DurationUnit.DAYS,
         )
         self.program = ReferralProgram.objects.create(
-            brand=self.brand,
-            is_active=True,
-            purchase_reward_percent=Decimal("8"),
-            minimum_purchase_amount=Decimal("0"),
+            brand=self.brand, is_active=True,
+            purchase_reward_percent=Decimal("8"), minimum_purchase_amount=Decimal("0"),
         )
         self.challenge_program = ChallengeProgram.objects.create(
-            brand=self.brand,
-            name="پراپزینو",
-            is_active=True,
-            duration_days=7,
+            brand=self.brand, name="پراپزینو", is_active=True, duration_days=7,
             offer_delay_minutes=0,
-            success_multiplier=Decimal("2"),
-            failure_multiplier=Decimal("0.5"),
+            success_multiplier=Decimal("2"), failure_multiplier=Decimal("0.5"),
         )
         self.card = PaymentCard.objects.create(
-            brand=self.brand,
-            bank_name="Test",
-            card_number="0000111122223333",
-            cardholder_name="Test Holder",
-            is_active=True,
+            brand=self.brand, bank_name="Test", card_number="0000111122223333",
+            cardholder_name="Test Holder", is_active=True,
         )
         self.wallet = Wallet.objects.create(
-            user=self.referrer,
-            brand=self.brand,
-            currency=self.brand.currency,
-            balance=Decimal("100.00"),
+            user=self.referrer, brand=self.brand,
+            currency=self.brand.currency, balance=Decimal("100.00"),
         )
 
     def _purchase(self, amount="100.00"):
         order = Order.objects.create(
-            brand=self.brand,
-            user=self.referee,
-            plan=self.plan,
-            original_price=Decimal(amount),
-            final_price=Decimal(amount),
-            currency="USD",
-            status=Order.OrderStatus.PAID,
+            brand=self.brand, user=self.referee, plan=self.plan,
+            original_price=Decimal(amount), final_price=Decimal(amount),
+            currency="USD", status=Order.OrderStatus.PAID,
         )
         payment = Payment.objects.create(
-            order=order,
-            brand=self.brand,
-            user=self.referee,
+            order=order, brand=self.brand, user=self.referee,
             payment_method=Payment.PaymentMethod.CARD_TRANSFER,
             status=Payment.PaymentStatus.CONFIRMED,
-            amount=Decimal(amount),
-            currency="USD",
+            amount=Decimal(amount), currency="USD",
         )
         return order, payment
 
     def _activate(self, *, target: int, entry="50.00", preexisting_referral=False):
         from apps.orders.approval import review_direct_deposit
         from apps.referrals.gamification import (
-            choose_challenge_tier,
-            create_challenge_entry_payment,
+            choose_challenge_tier, create_challenge_entry_payment,
         )
 
         if preexisting_referral:
-            self.assertTrue(
-                attribute_referral(
-                    user_id=self.referee.pk, brand_id=self.brand.pk, code=self.link.code
-                )
-            )
+            self.assertTrue(attribute_referral(
+                user_id=self.referee.pk, brand_id=self.brand.pk, code=self.link.code
+            ))
         tier = ChallengeTier.objects.create(
-            program=self.challenge_program,
-            target_referrals=target,
-            entry_fee=Decimal(entry),
-            display_order=target,
+            program=self.challenge_program, target_referrals=target,
+            entry_fee=Decimal(entry), display_order=target,
         )
         UserChallenge.objects.create(
-            user=self.referrer,
-            brand=self.brand,
-            program=self.challenge_program,
+            user=self.referrer, brand=self.brand, program=self.challenge_program,
             status=UserChallenge.Status.OFFERED,
         )
         challenge = choose_challenge_tier(
-            user_id=self.referrer.pk,
-            brand_id=self.brand.pk,
-            tier_id=tier.pk,
+            user_id=self.referrer.pk, brand_id=self.brand.pk, tier_id=tier.pk,
         )
         payment = create_challenge_entry_payment(
-            user_id=self.referrer.pk,
-            brand_id=self.brand.pk,
-            challenge_id=challenge.pk,
-            card_id=self.card.pk,
+            user_id=self.referrer.pk, brand_id=self.brand.pk,
+            challenge_id=challenge.pk, card_id=self.card.pk,
             receipt_file="tg-file-id",
         )
         self.assertIsNone(payment.wallet_id)
         self.assertIsNone(payment.order_id)
         self.assertEqual(self.wallet.balance, Decimal("100.00"))
         review_direct_deposit(
-            payment_id=payment.pk,
-            brand_id=self.brand.pk,
-            reviewer_id=self.referrer.pk,
-            approve=True,
+            payment_id=payment.pk, brand_id=self.brand.pk,
+            reviewer_id=self.referrer.pk, approve=True,
         )
         challenge.refresh_from_db()
         self.wallet.refresh_from_db()
@@ -580,63 +515,43 @@ class PropzinoChallengeTests(TestCase):
         self.assertEqual(self.wallet.challenge_frozen_balance, Decimal(entry))
         self.assertEqual(self.wallet.balance, Decimal("100.00"))
         if not preexisting_referral:
-            self.assertTrue(
-                attribute_referral(
-                    user_id=self.referee.pk, brand_id=self.brand.pk, code=self.link.code
-                )
-            )
+            self.assertTrue(attribute_referral(
+                user_id=self.referee.pk, brand_id=self.brand.pk, code=self.link.code
+            ))
         return challenge
 
     def _normal_pill(self, value):
         return ReferralReward.objects.create(
-            user=self.referrer,
-            brand=self.brand,
-            reward_type="normal_point",
-            amount=Decimal("1"),
-            cash_value=Decimal(value),
-            currency=self.brand.currency,
+            user=self.referrer, brand=self.brand,
+            reward_type="normal_point", amount=Decimal("1"),
+            cash_value=Decimal(value), currency=self.brand.currency,
             status=ReferralReward.RewardStatus.PROCESSED,
             processed_at=timezone.now(),
         )
 
     def _purchase_for_challenge(self, user):
         if user.pk != self.referee.pk:
-            self.assertTrue(
-                attribute_referral(
-                    user_id=user.pk,
-                    brand_id=self.brand.pk,
-                    code=self.link.code,
-                )
-            )
+            self.assertTrue(attribute_referral(
+                user_id=user.pk, brand_id=self.brand.pk, code=self.link.code,
+            ))
         order = Order.objects.create(
-            brand=self.brand,
-            user=user,
-            plan=self.plan,
-            original_price=Decimal("100"),
-            final_price=Decimal("100"),
-            currency=self.brand.currency,
-            status=Order.OrderStatus.PAID,
+            brand=self.brand, user=user, plan=self.plan,
+            original_price=Decimal("100"), final_price=Decimal("100"),
+            currency=self.brand.currency, status=Order.OrderStatus.PAID,
         )
         payment = Payment.objects.create(
-            order=order,
-            brand=self.brand,
-            user=user,
+            order=order, brand=self.brand, user=user,
             payment_method=Payment.PaymentMethod.CARD_TRANSFER,
             status=Payment.PaymentStatus.CONFIRMED,
-            amount=Decimal("100"),
-            currency=self.brand.currency,
+            amount=Decimal("100"), currency=self.brand.currency,
         )
-        self.assertEqual(
-            award_level_one_referral_for_payment(
-                payment_id=str(payment.payment_id),
-            ),
-            Decimal("1"),
-        )
+        self.assertEqual(award_level_one_referral_for_payment(
+            payment_id=str(payment.payment_id),
+        ), Decimal("1"))
         return order
 
     def _end_challenge(self, challenge):
         from apps.referrals.gamification import settle_challenge
-
         UserChallenge.objects.filter(pk=challenge.pk).update(
             ends_at=timezone.now() - timedelta(seconds=1),
         )
@@ -644,27 +559,19 @@ class PropzinoChallengeTests(TestCase):
 
     def test_unfinished_challenge_does_not_enter_ordinary_pill_box(self):
         from apps.referrals.gamification import cash_out_completed_pills
-
         challenge = self._activate(target=3)
         existing = self._normal_pill("3.00")
         order, payment = self._purchase()
-        self.assertEqual(
-            award_level_one_referral_for_payment(
-                payment_id=str(payment.payment_id),
-            ),
-            Decimal("1"),
-        )
+        self.assertEqual(award_level_one_referral_for_payment(
+            payment_id=str(payment.payment_id),
+        ), Decimal("1"))
         pending = ReferralReward.objects.get(order=order)
         self.assertEqual(pending.reward_type, "challenge_point")
         self.assertEqual(pending.status, ReferralReward.RewardStatus.PENDING)
         self.assertFalse(pending.is_cashed_out)
-        self.assertEqual(
-            cash_out_completed_pills(
-                user_id=self.referrer.pk,
-                brand_id=self.brand.pk,
-            ),
-            Decimal("0"),
-        )
+        self.assertEqual(cash_out_completed_pills(
+            user_id=self.referrer.pk, brand_id=self.brand.pk,
+        ), Decimal("0"))
         existing.refresh_from_db()
         self.assertFalse(existing.is_cashed_out)
         self.wallet.refresh_from_db()
@@ -691,20 +598,14 @@ class PropzinoChallengeTests(TestCase):
         self.assertTrue(reward.is_cashed_out)
         self.assertEqual(reward.cash_value, Decimal("4.00"))
         self.assertEqual(self.wallet.balance, Decimal("162.00"))
-        self.assertEqual(
-            ReferralReward.objects.filter(
-                user=self.referrer,
-                brand=self.brand,
-                is_cashed_out=False,
-                reward_type__in=["normal_point", "profile_point"],
-                status=ReferralReward.RewardStatus.PROCESSED,
-            ).count(),
-            0,
-        )
+        self.assertEqual(ReferralReward.objects.filter(
+            user=self.referrer, brand=self.brand, is_cashed_out=False,
+            reward_type__in=["normal_point", "profile_point"],
+            status=ReferralReward.RewardStatus.PROCESSED,
+        ).count(), 0)
 
     def test_unfilled_box_keeps_released_pill_until_next_ordinary_pills(self):
         from apps.referrals.gamification import cash_out_completed_pills
-
         challenge = self._activate(target=3)
         order, payment = self._purchase()
         award_level_one_referral_for_payment(payment_id=str(payment.payment_id))
@@ -714,21 +615,13 @@ class PropzinoChallengeTests(TestCase):
         self.assertEqual(self.wallet.balance, Decimal("150.00"))
         self.assertFalse(challenge_pill.is_cashed_out)
         one = self._normal_pill("2.00")
-        self.assertEqual(
-            cash_out_completed_pills(
-                user_id=self.referrer.pk,
-                brand_id=self.brand.pk,
-            ),
-            Decimal("0"),
-        )
+        self.assertEqual(cash_out_completed_pills(
+            user_id=self.referrer.pk, brand_id=self.brand.pk,
+        ), Decimal("0"))
         two = self._normal_pill("3.00")
-        self.assertEqual(
-            cash_out_completed_pills(
-                user_id=self.referrer.pk,
-                brand_id=self.brand.pk,
-            ),
-            Decimal("9.00"),
-        )
+        self.assertEqual(cash_out_completed_pills(
+            user_id=self.referrer.pk, brand_id=self.brand.pk,
+        ), Decimal("9.00"))
         for reward in (challenge_pill, one, two):
             reward.refresh_from_db()
             self.assertTrue(reward.is_cashed_out)
@@ -749,15 +642,9 @@ class PropzinoChallengeTests(TestCase):
         challenge.refresh_from_db()
         self.assertEqual(challenge.status, UserChallenge.Status.SUCCEEDED)
         self.assertEqual(challenge.reward_amount, Decimal("48.00"))
-        rewards = list(
-            ReferralReward.objects.filter(
-                user=self.referrer,
-                brand=self.brand,
-                reward_type="normal_point",
-            )
-            .exclude(pk=old.pk)
-            .order_by("pk")
-        )
+        rewards = list(ReferralReward.objects.filter(
+            user=self.referrer, brand=self.brand, reward_type="normal_point",
+        ).exclude(pk=old.pk).order_by("pk"))
         self.assertEqual(len(rewards), 3)
         self.assertTrue(all(item.cash_value == Decimal("16.00") for item in rewards))
         old.refresh_from_db()
@@ -772,8 +659,7 @@ class PropzinoChallengeTests(TestCase):
         first_order, payment = self._purchase()
         award_level_one_referral_for_payment(payment_id=str(payment.payment_id))
         new_referee = User.objects.create_user(
-            username=f"challenge-second-{uuid.uuid4().hex[:8]}",
-            brand=self.brand,
+            username=f"challenge-second-{uuid.uuid4().hex[:8]}", brand=self.brand,
         )
         second_order = self._purchase_for_challenge(new_referee)
         ordinary = self._normal_pill("2.00")
@@ -792,19 +678,15 @@ class PropzinoChallengeTests(TestCase):
 
     def test_multiple_challenge_boxes_are_settled_once_without_value_loss(self):
         from apps.referrals.gamification import settle_challenge
-
         challenge = self._activate(target=8)
         prior = [self._normal_pill("3.00"), self._normal_pill("5.00")]
         orders = []
         for i in range(5):
             if i == 0:
                 order, payment = self._purchase()
-                self.assertEqual(
-                    award_level_one_referral_for_payment(
-                        payment_id=str(payment.payment_id),
-                    ),
-                    Decimal("1"),
-                )
+                self.assertEqual(award_level_one_referral_for_payment(
+                    payment_id=str(payment.payment_id),
+                ), Decimal("1"))
             else:
                 user = User.objects.create_user(
                     username=f"challenge-extra-{i}-{uuid.uuid4().hex[:8]}",
@@ -816,43 +698,32 @@ class PropzinoChallengeTests(TestCase):
         challenge.refresh_from_db()
         self.assertEqual(challenge.status, UserChallenge.Status.FAILED)
         self.assertEqual(challenge.reward_amount, Decimal("20.00"))
-        rewards = list(
-            ReferralReward.objects.filter(
-                order__in=orders,
-            ).order_by("pk")
-        )
+        rewards = list(ReferralReward.objects.filter(
+            order__in=orders,
+        ).order_by("pk"))
         self.assertEqual(sum(r.is_cashed_out for r in rewards), 4)
         for item in prior:
             item.refresh_from_db()
             self.assertTrue(item.is_cashed_out)
         self.assertEqual(sum(r.is_cashed_out for r in rewards), 4)
         self.assertEqual(sum(r.cash_value for r in rewards), Decimal("20"))
-        self.assertEqual(
-            sum(r.cash_value for r in rewards if not r.is_cashed_out), Decimal("4")
-        )
+        self.assertEqual(sum(r.cash_value for r in rewards if not r.is_cashed_out), Decimal("4"))
         self.wallet.refresh_from_db()
         self.assertEqual(self.wallet.balance, Decimal("174.00"))
-        self.assertEqual(
-            WalletTransaction.objects.filter(
-                wallet=self.wallet,
-                transaction_type=WalletTransaction.TransactionType.REFERRAL_REWARD,
-            ).count(),
-            2,
-        )
+        self.assertEqual(WalletTransaction.objects.filter(
+            wallet=self.wallet,
+            transaction_type=WalletTransaction.TransactionType.REFERRAL_REWARD,
+        ).count(), 2)
         settle_challenge(challenge_id=challenge.pk)
         self.wallet.refresh_from_db()
         self.assertEqual(self.wallet.balance, Decimal("174.00"))
-        self.assertEqual(
-            WalletTransaction.objects.filter(
-                wallet=self.wallet,
-                transaction_type=WalletTransaction.TransactionType.REFERRAL_REWARD,
-            ).count(),
-            2,
-        )
+        self.assertEqual(WalletTransaction.objects.filter(
+            wallet=self.wallet,
+            transaction_type=WalletTransaction.TransactionType.REFERRAL_REWARD,
+        ).count(), 2)
 
     def test_each_challenge_purchase_announces_pending_pill_once_without_cashout(self):
         from unittest.mock import patch
-
         from apps.referrals.models import GamificationNotification
 
         self.referrer.telegram_id = 900000115
@@ -862,9 +733,7 @@ class PropzinoChallengeTests(TestCase):
             with self.captureOnCommitCallbacks(execute=True):
                 _, payment = self._purchase()
                 self.assertEqual(
-                    award_level_one_referral_for_payment(
-                        payment_id=str(payment.payment_id)
-                    ),
+                    award_level_one_referral_for_payment(payment_id=str(payment.payment_id)),
                     Decimal("1"),
                 )
         notice = GamificationNotification.objects.get(
@@ -879,36 +748,43 @@ class PropzinoChallengeTests(TestCase):
         self.assertFalse(reward.is_cashed_out)
         self.wallet.refresh_from_db()
         self.assertEqual(self.wallet.balance, Decimal("100.00"))
-        self.assertEqual(
-            GamificationNotification.objects.filter(
-                dedupe_key=notice.dedupe_key,
-            ).count(),
-            1,
-        )
+        self.assertEqual(GamificationNotification.objects.filter(
+            dedupe_key=notice.dedupe_key,
+        ).count(), 1)
+
+    def test_final_challenge_purchase_queues_end_notice_without_extra_pill(self):
+        from apps.referrals.models import GamificationNotification
+
+        self.referrer.telegram_id = 900000119
+        self.referrer.save(update_fields=["telegram_id"])
+        challenge = self._activate(target=1)
+        _, payment = self._purchase()
+        with patch("apps.referrals.tasks._publish_notification"):
+            with self.captureOnCommitCallbacks(execute=True):
+                award_level_one_referral_for_payment(payment_id=str(payment.payment_id))
+        self.assertFalse(GamificationNotification.objects.filter(
+            dedupe_key__startswith=f"challenge-pill:", user=self.referrer,
+        ).exists())
+        self.assertTrue(GamificationNotification.objects.filter(
+            user=self.referrer, metadata__event="challenge_settled",
+        ).exists())
 
     def test_challenge_purchase_does_not_emit_ordinary_pill_notification(self):
         from apps.referrals.tasks import _earned_pill_purchase_message
-
         self._activate(target=1)
         order, payment = self._purchase()
         award_level_one_referral_for_payment(payment_id=str(payment.payment_id))
-        self.assertIsNone(
-            _earned_pill_purchase_message(
-                order=order,
-                referrer=self.referrer,
-            )
-        )
+        self.assertIsNone(_earned_pill_purchase_message(
+            order=order, referrer=self.referrer,
+        ))
 
     def test_entry_is_cash_only_and_confirmation_is_idempotent(self):
         from apps.orders.approval import ReceiptReviewError, review_direct_deposit
-
         challenge = self._activate(target=3)
         with self.assertRaises(ReceiptReviewError):
             review_direct_deposit(
-                payment_id=challenge.entry_payment_id,
-                brand_id=self.brand.pk,
-                reviewer_id=self.referrer.pk,
-                approve=True,
+                payment_id=challenge.entry_payment_id, brand_id=self.brand.pk,
+                reviewer_id=self.referrer.pk, approve=True,
             )
         self.wallet.refresh_from_db()
         self.assertEqual(self.wallet.challenge_frozen_balance, Decimal("50.00"))
@@ -917,10 +793,8 @@ class PropzinoChallengeTests(TestCase):
     def test_success_returns_entry_and_queues_pill_for_normal_box(self):
         challenge = self._activate(target=1)
         _, payment = self._purchase()
-        self.assertEqual(
-            award_level_one_referral_for_payment(payment_id=str(payment.payment_id)),
-            Decimal("1"),
-        )
+        self.assertEqual(award_level_one_referral_for_payment(
+            payment_id=str(payment.payment_id)), Decimal("1"))
         challenge.refresh_from_db()
         self.wallet.refresh_from_db()
         reward = ReferralReward.objects.get(order__payments=payment)
@@ -936,9 +810,8 @@ class PropzinoChallengeTests(TestCase):
         self.assertEqual(account.lifetime_points, Decimal("1"))
 
     def test_settlement_persists_end_notice_and_credits_box_in_same_transaction(self):
-        from apps.referrals.gamification import settle_challenge
         from apps.referrals.models import GamificationNotification
-
+        from apps.referrals.gamification import settle_challenge
         self.referrer.telegram_id = 900000116
         self.referrer.save(update_fields=["telegram_id"])
         challenge = self._activate(target=1)
@@ -947,9 +820,7 @@ class PropzinoChallengeTests(TestCase):
         _, payment = self._purchase()
         award_level_one_referral_for_payment(payment_id=str(payment.payment_id))
         # TestCase has not executed on_commit callbacks yet: the ledger must exist now.
-        notice = GamificationNotification.objects.get(
-            dedupe_key=f"challenge-ended:{challenge.pk}"
-        )
+        notice = GamificationNotification.objects.get(dedupe_key=f"challenge-ended:{challenge.pk}")
         self.assertIn("با موفقیت", notice.metadata["delivery_payload"]["text"])
         self.assertIsNone(notice.sent_at)
         self.wallet.refresh_from_db()
@@ -958,28 +829,18 @@ class PropzinoChallengeTests(TestCase):
         settle_challenge(challenge_id=challenge.pk)
         self.wallet.refresh_from_db()
         self.assertEqual(self.wallet.balance, Decimal("174.00"))
-        self.assertEqual(
-            GamificationNotification.objects.filter(
-                dedupe_key=notice.dedupe_key
-            ).count(),
-            1,
-        )
+        self.assertEqual(GamificationNotification.objects.filter(dedupe_key=notice.dedupe_key).count(), 1)
 
     def test_failed_settlement_persists_end_notice_before_commit(self):
         from apps.referrals.models import GamificationNotification
-
         self.referrer.telegram_id = 900000117
         self.referrer.save(update_fields=["telegram_id"])
         challenge = self._activate(target=3)
         _, payment = self._purchase()
         award_level_one_referral_for_payment(payment_id=str(payment.payment_id))
         self._end_challenge(challenge)
-        notice = GamificationNotification.objects.get(
-            dedupe_key=f"challenge-ended:{challenge.pk}"
-        )
-        self.assertIn(
-            "موفق به اتمام کامل چالش نشدید", notice.metadata["delivery_payload"]["text"]
-        )
+        notice = GamificationNotification.objects.get(dedupe_key=f"challenge-ended:{challenge.pk}")
+        self.assertIn("موفق به اتمام کامل چالش نشدید", notice.metadata["delivery_payload"]["text"])
         reward = ReferralReward.objects.get(order__payments=payment)
         self.assertEqual(reward.cash_value, Decimal("4.00"))
         self.assertFalse(reward.is_cashed_out)
@@ -989,12 +850,9 @@ class PropzinoChallengeTests(TestCase):
 
     def test_active_challenge_freezes_service_rates_and_multipliers_at_activation(self):
         from apps.referrals.models import ServiceRewardRate
-
         rate = ServiceRewardRate.objects.create(
-            brand=self.brand,
-            service_category=self.plan.service_category,
-            plan_type="all",
-            percent=Decimal("6"),
+            brand=self.brand, service_category=self.plan.service_category,
+            plan_type="all", percent=Decimal("6"),
         )
         challenge = self._activate(target=3)
         self.program.purchase_reward_percent = Decimal("20")
@@ -1003,9 +861,7 @@ class PropzinoChallengeTests(TestCase):
         rate.save(update_fields=["percent"])
         self.challenge_program.success_multiplier = Decimal("3")
         self.challenge_program.failure_multiplier = Decimal("0.2")
-        self.challenge_program.save(
-            update_fields=["success_multiplier", "failure_multiplier"]
-        )
+        self.challenge_program.save(update_fields=["success_multiplier", "failure_multiplier"])
         order, payment = self._purchase()
         award_level_one_referral_for_payment(payment_id=str(payment.payment_id))
         reward = ReferralReward.objects.get(order=order)
@@ -1018,7 +874,6 @@ class PropzinoChallengeTests(TestCase):
 
     def test_failed_challenge_returns_entry_and_preserves_discounted_pill(self):
         from apps.referrals.gamification import settle_challenge
-
         challenge = self._activate(target=3)
         _, payment = self._purchase()
         award_level_one_referral_for_payment(payment_id=str(payment.payment_id))
@@ -1075,16 +930,14 @@ class PropzinoChallengeTests(TestCase):
         self.assertEqual(self.wallet.balance, Decimal("150.00"))
 
     def test_expired_challenge_reconciles_delayed_payment_reward(self):
-        from apps.referrals.gamification import settle_challenge
         from apps.referrals.tasks import reconcile_confirmed_challenge_purchases
-
+        from apps.referrals.gamification import settle_challenge
         challenge = self._activate(target=1)
         _, payment = self._purchase()
         starts = timezone.now() - timedelta(days=7)
         ends = timezone.now() - timedelta(seconds=1)
         UserChallenge.objects.filter(pk=challenge.pk).update(
-            starts_at=starts,
-            ends_at=ends,
+            starts_at=starts, ends_at=ends,
         )
         Referral.objects.filter(referee=self.referee, brand=self.brand).update(
             created_at=starts + timedelta(days=1),
@@ -1092,18 +945,14 @@ class PropzinoChallengeTests(TestCase):
         Payment.objects.filter(pk=payment.pk).update(
             verified_at=starts + timedelta(days=2),
         )
-        self.assertEqual(
-            reconcile_confirmed_challenge_purchases(challenge_id=challenge.pk), 1
-        )
+        self.assertEqual(reconcile_confirmed_challenge_purchases(challenge_id=challenge.pk), 1)
         settle_challenge(challenge_id=challenge.pk)
         challenge.refresh_from_db()
         self.wallet.refresh_from_db()
         self.assertEqual(challenge.status, UserChallenge.Status.SUCCEEDED)
         self.assertEqual(challenge.reward_amount, Decimal("16.00"))
         self.assertEqual(self.wallet.balance, Decimal("150.00"))
-        self.assertEqual(
-            reconcile_confirmed_challenge_purchases(challenge_id=challenge.pk), 0
-        )
+        self.assertEqual(reconcile_confirmed_challenge_purchases(challenge_id=challenge.pk), 0)
 
     def test_preexisting_referral_gets_ordinary_reward(self):
         challenge = self._activate(target=1, preexisting_referral=True)

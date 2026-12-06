@@ -1,13 +1,14 @@
 """Brand-scoped admission for every Telegram entry point."""
 
+from aiogram import BaseMiddleware, types
 import re
 
-from aiogram import BaseMiddleware, types
 from django.db.models import Q
 
 from apps.accounts.models import User
 from apps.brands.models import Brand
 from apps.referrals.models import ReferralLink
+
 
 INVITE_REQUIRED_MESSAGE = (
     "ورود کاربران جدید به این ربات فقط با لینک دعوت امکان‌پذیر است. "
@@ -50,31 +51,17 @@ async def registration_allowed(brand_id: int, referral_code: str | None = None) 
         return True
     if not referral_code:
         return False
-    if referral_code.startswith("gift_"):
+    if referral_code.startswith('gift_'):
         from django.utils import timezone
-
         from apps.orders.models import GiftVoucher, Order
-
         return await GiftVoucher.objects.filter(
-            token=referral_code[5:],
-            order__brand_id=brand_id,
-            claimed_by__isnull=True,
-            expires_at__gt=timezone.now(),
-            order__status__in=[
-                Order.OrderStatus.PAID,
-                Order.OrderStatus.PROCESSING,
-                Order.OrderStatus.COMPLETED,
-            ],
+            token=referral_code[5:], order__brand_id=brand_id,
+            claimed_by__isnull=True, expires_at__gt=timezone.now(),
+            order__status__in=[Order.OrderStatus.PAID, Order.OrderStatus.PROCESSING, Order.OrderStatus.COMPLETED],
         ).aexists()
-    registered = (
-        await ReferralLink.objects.filter(
-            brand_id=brand_id,
-            is_active=True,
-            code=referral_code,
-        )
-        .filter(Q(user__isnull=True) | Q(user__brand_id=brand_id))
-        .aexists()
-    )
+    registered = await ReferralLink.objects.filter(
+        brand_id=brand_id, is_active=True, code=referral_code,
+    ).filter(Q(user__isnull=True) | Q(user__brand_id=brand_id)).aexists()
     if registered:
         return True
     # Legacy links sometimes contain User.referral_code even if no
@@ -83,10 +70,18 @@ async def registration_allowed(brand_id: int, referral_code: str | None = None) 
     if await ReferralLink.objects.filter(code=referral_code).aexists():
         return False
     return await User.objects.filter(
-        brand_id=brand_id,
-        referral_code=referral_code,
-        is_active=True,
+        brand_id=brand_id, referral_code=referral_code, is_active=True,
     ).aexists()
+
+
+async def is_service_representative(brand_id, telegram_id):
+    if type(telegram_id) is not int or telegram_id <= 0:
+        return False
+    if await User.objects.filter(brand_id=brand_id, telegram_id=telegram_id, is_active=False).aexists():
+        return False
+    from apps.vpn_providers.models import VPNProvider
+    return await VPNProvider.objects.filter(brand_id=brand_id,
+        support_telegram_id=telegram_id).aexists()
 
 
 class BrandAdmissionMiddleware(BaseMiddleware):
@@ -97,9 +92,7 @@ class BrandAdmissionMiddleware(BaseMiddleware):
         telegram_user = event.from_user
         if telegram_user is None:
             return
-        existing = await User.objects.filter(
-            brand_id=self.brand_id, telegram_id=telegram_user.id
-        ).afirst()
+        existing = await User.objects.filter(brand_id=self.brand_id, telegram_id=telegram_user.id).afirst()
         if existing:
             if not existing.is_active:
                 if isinstance(event, types.CallbackQuery):
@@ -113,6 +106,10 @@ class BrandAdmissionMiddleware(BaseMiddleware):
                 return
             return await handler(event, data)
 
+        if isinstance(event, (types.Message, types.CallbackQuery)) and await is_service_representative(self.brand_id, telegram_user.id):
+            chat = event.chat if isinstance(event, types.Message) else getattr(event.message, 'chat', None)
+            if chat and chat.type == 'private':
+                return await handler(event, data)
         code = None
         if isinstance(event, types.Message):
             code = await extract_start_invitation(event, data["bot"])

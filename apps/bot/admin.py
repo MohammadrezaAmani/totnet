@@ -3,17 +3,10 @@ Admin configuration for bot app
 """
 
 from django.contrib import admin
-
+from . import report_admin  # noqa: F401
 from apps.accounts.admin_delete import ForceDeleteAdminMixin
 
-from .models import (
-    BehaviorEvent,
-    BotAnalytics,
-    BotCommand,
-    BotKeyboard,
-    BotMessage,
-    BotState,
-)
+from .models import BehaviorEvent, BotAnalytics, BotCommand, BotKeyboard, BotMessage, BotState
 
 
 @admin.register(BotState)
@@ -136,7 +129,6 @@ class BehaviorEventAdmin(ForceDeleteAdminMixin, admin.ModelAdmin):
 
     def changelist_view(self, request, extra_context=None):
         from apps.brands.models import Brand
-
         from .analytics import gamification_report
 
         brands = (
@@ -154,7 +146,6 @@ class BehaviorEventAdmin(ForceDeleteAdminMixin, admin.ModelAdmin):
     def export_events(self, request, queryset):
         import csv
         import json
-
         from django.http import HttpResponse
 
         response = HttpResponse(content_type="text/csv; charset=utf-8")

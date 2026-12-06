@@ -8,19 +8,16 @@ from django.utils import timezone
 _DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
 
 
+def parse_remaining_days(raw):
+    text=str(raw or '').translate(_DIGITS).strip().replace('٫','.')
+    match=re.fullmatch(r'(-?\d+(?:\.\d+)?)\s*(?:days?|روز)?', text, re.IGNORECASE)
+    return Decimal(match[1]) if match else None
+
+
 def labelled_traffic_gb(value):
-    text = (
-        str(value if value is not None else "")
-        .translate(_DIGITS)
-        .strip()
-        .replace(",", "")
-        .replace("٫", ".")
-        .replace("٬", "")
-    )
+    text = str(value if value is not None else "").translate(_DIGITS).strip().replace(",", "").replace("٫", ".").replace("٬", "")
     match = re.fullmatch(
-        r"([0-9]+(?:\.[0-9]+)?)\s*(bytes?|b|[kmgt]i?b|گیگ(?:ابایت)?|مگ(?:ابایت)?)",
-        text,
-        re.IGNORECASE,
+        r"([0-9]+(?:\.[0-9]+)?)\s*(bytes?|b|[kmgt]i?b|گیگ(?:ابایت)?|مگ(?:ابایت)?)", text, re.IGNORECASE
     )
     if not match:
         return None
@@ -53,32 +50,13 @@ def connectix_consumption_gb(raw, configuration):
     parsed = labelled_traffic_gb(raw)
     if parsed is not None:
         return parsed
-    value = (
-        str(raw if raw is not None else "")
-        .translate(_DIGITS)
-        .strip()
-        .replace("٫", ".")
-        .replace("٬", "")
-        .replace(",", "")
-    )
+    value = str(raw if raw is not None else "").translate(_DIGITS).strip().replace("٫", ".").replace("٬", "").replace(",", "")
     if not re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", value):
         return None
     if Decimal(value) == 0:
         return Decimal(0)
-    unit = (
-        configuration.get("connectix_used_traffic_unit")
-        if isinstance(configuration, dict)
-        else None
-    )
-    if not isinstance(unit, str) or unit not in {
-        "bytes",
-        "KB",
-        "MB",
-        "GB",
-        "KiB",
-        "MiB",
-        "GiB",
-    }:
+    unit = configuration.get("connectix_used_traffic_unit") if isinstance(configuration, dict) else None
+    if not isinstance(unit, str) or unit not in {"bytes", "KB", "MB", "GB", "KiB", "MiB", "GiB"}:
         return None
     return labelled_traffic_gb(f"{value} {unit}")
 
@@ -89,32 +67,22 @@ def consumed_traffic_gb(subscription):
     metadata = (remote.metadata or {}) if remote else {}
     if subscription.vpn_provider.provider_type != "connectix":
         return subscription.traffic_used_gb
-    parsed = connectix_consumption_gb(
-        metadata.get("used_traffic_raw"),
-        getattr(subscription.vpn_provider, "configuration", {}) or {},
-    )
+    parsed = connectix_consumption_gb(metadata.get("used_traffic_raw"),
+                                    getattr(subscription.vpn_provider, "configuration", {}) or {})
     if parsed is not None:
         return parsed
-    if remote is not None and str(metadata.get("used_traffic_raw", "")).strip() in {
-        "0",
-        "0.0",
-        "0.00",
-    }:
+    if remote is not None and str(metadata.get("used_traffic_raw", "")).strip() in {"0", "0.0", "0.00"}:
         return Decimal(0)
     return None
 
 
-def remaining_usage(subscription):
+def remaining_usage(subscription, *, now=None):
     remote = getattr(subscription, "remote_account", None)
     metadata = (remote.metadata or {}) if remote else {}
     used = consumed_traffic_gb(subscription)
     connectix = subscription.vpn_provider.provider_type == "connectix"
     limit = subscription.traffic_limit_gb
-    if (
-        connectix
-        and limit is None
-        and getattr(subscription.plan, "plan_type", None) != "unlimited"
-    ):
+    if connectix and limit is None and getattr(subscription.plan, "plan_type", None) != "unlimited":
         limit = getattr(subscription.plan, "traffic_limit_gb", None)
     if limit is None:
         traffic = "نامحدود"
@@ -132,13 +100,13 @@ def remaining_usage(subscription):
         time_left = raw_days[:80]
     elif subscription.expires_at:
         seconds = max(
-            0, int((subscription.expires_at - timezone.now()).total_seconds())
+            0, int((subscription.expires_at - (now or timezone.now())).total_seconds())
         )
         days, rest = divmod(seconds, 86400)
         time_left = f"{days} روز و {rest // 3600} ساعت" if seconds else "منقضی شده"
     elif subscription.status == "pending":
         time_left = "در انتظار فعال‌سازی"
-    elif subscription.plan.duration_value:
+    elif subscription.plan_id and subscription.plan.duration_value:
         time_left = "پس از اولین اتصال محاسبه می‌شود"
     else:
         time_left = "نامحدود"

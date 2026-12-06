@@ -1,11 +1,10 @@
 from django.db import transaction
-from django.db.models.signals import post_delete, post_save
+from django.db.models.signals import post_save, post_delete
 from django.dispatch import receiver
-
-from apps.vpn_providers.models import VPNProvider
 
 from .catalog import invalidate_plan_catalog
 from .models import SubscriptionPlan
+from apps.vpn_providers.models import VPNProvider
 
 
 @receiver([post_save, post_delete], sender=SubscriptionPlan)

@@ -1,0 +1,13 @@
+Using existing test database for alias 'default'...
+
+.......................................................................................................................................................................................................................................................................................................................................................
+----------------------------------------------------------------------
+Ran 343 tests in 53.312s
+
+OK
+Preserving test database for alias 'default'...
+
+Found 343 test(s).
+System check identified no issues (0 silenced).
+Configured default-rewards-2ea938f4: Profitable reward plan (USD) earns points; 10 completed points redeem this plan.
+Configured default-rewards-2ea938f4: Profitable reward plan (USD) earns points; 10.00000000 completed points redeem this plan.

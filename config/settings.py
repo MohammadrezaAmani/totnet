@@ -175,10 +175,7 @@ MEDIA_ROOT = Path(config("MEDIA_ROOT", default=str(BASE_DIR / "media")))
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 
-REDIS_URL = (
-    config("REDIS_URL", default="redis://localhost:6379/0")
-    or "redis://localhost:6379/0"
-)
+REDIS_URL = config("REDIS_URL", default="redis://localhost:6379/0") or "redis://localhost:6379/0"
 TELEGRAM_BOT_TOKEN = config("TELEGRAM_BOT_TOKEN", default="").strip()
 CONNECTIX_API_BASE_URL = (
     config("CONNECTIX_BASE_URL", default="https://api.connectix.vip")
@@ -187,13 +184,11 @@ CONNECTIX_API_BASE_URL = (
 CONNECTIX_USERNAME = config("CONNECTIX_USERNAME", default="")
 CONNECTIX_PASSWORD = config("CONNECTIX_PASSWORD", default="")
 CONNECTIX_TIMEOUT_SECONDS = config("CONNECTIX_TIMEOUT_SECONDS", default=20, cast=int)
-BOT_RELOAD_INTERVAL_SECONDS = config("BOT_RELOAD_INTERVAL_SECONDS", default=5, cast=int)
-TEMP_DISABLE_2_3_MONTH_PLANS = config(
-    "TEMP_DISABLE_2_3_MONTH_PLANS", default=True, cast=bool
+BOT_RELOAD_INTERVAL_SECONDS = config(
+    "BOT_RELOAD_INTERVAL_SECONDS", default=5, cast=int
 )
-PLAN_CATALOG_CACHE_TTL_SECONDS = config(
-    "PLAN_CATALOG_CACHE_TTL_SECONDS", default=1800, cast=int
-)
+TEMP_DISABLE_2_3_MONTH_PLANS = config("TEMP_DISABLE_2_3_MONTH_PLANS", default=True, cast=bool)
+PLAN_CATALOG_CACHE_TTL_SECONDS = config("PLAN_CATALOG_CACHE_TTL_SECONDS", default=1800, cast=int)
 
 
 CELERY_BROKER_URL = config("CELERY_BROKER_URL", default=REDIS_URL) or REDIS_URL
@@ -270,6 +265,7 @@ DATA_UPLOAD_MAX_MEMORY_SIZE = FILE_UPLOAD_MAX_MEMORY_SIZE
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
+    "filters": {"sms_secret": {"()": "utils.log_redaction.SMSRelaySecretFilter"}},
     "formatters": {
         "verbose": {
             "format": "{levelname} {asctime} {module} {process:d} {thread:d} {message}",
@@ -282,13 +278,18 @@ LOGGING = {
     },
     "handlers": {
         "file": {
+            "filters": ["sms_secret"],
             "level": "INFO",
             "class": "logging.FileHandler",
-            "filename": Path(config("LOG_DIR", default=str(BASE_DIR / "logs")))
+            "encoding": "utf-8",
+            "filename": Path(
+                config("LOG_DIR", default=str(BASE_DIR / "logs"))
+            )
             / "django.log",
             "formatter": "verbose",
         },
         "console": {
+            "filters": ["sms_secret"],
             "level": "INFO",
             "class": "logging.StreamHandler",
             "formatter": "simple",
@@ -299,6 +300,9 @@ LOGGING = {
         "level": "INFO",
     },
     "loggers": {
+        "django.server": {
+            "handlers": ["console", "file"], "level": "INFO", "propagate": False,
+        },
         "django": {
             "handlers": ["console", "file"],
             "level": "INFO",
@@ -360,29 +364,30 @@ ENABLE_SUPPORT_SYSTEM = config("ENABLE_SUPPORT_SYSTEM", default=True, cast=bool)
 # Existing Telegram uploads can be sent regardless of the cloud upload size cap.
 # File IDs belong to a bot; these environment values only apply to TELEGRAM_BOT_TOKEN.
 ACADEMY_TELEGRAM_FILE_IDS = {
-    ("connectix", "android", "priority1"): config(
-        "CONNECTIX_ANDROID_PRIORITY1_FILE_ID", default=""
-    ).strip(),
-    ("connectix", "android", "priority2"): config(
-        "CONNECTIX_ANDROID_PRIORITY2_FILE_ID", default=""
-    ).strip(),
-    ("connectix", "android", "priority3"): config(
-        "CONNECTIX_ANDROID_PRIORITY3_FILE_ID", default=""
-    ).strip(),
-    ("connectix", "windows", ""): config(
-        "CONNECTIX_WINDOWS_FILE_ID", default=""
-    ).strip(),
+    ("connectix", "android", "priority1"): config("CONNECTIX_ANDROID_PRIORITY1_FILE_ID", default="").strip(),
+    ("connectix", "android", "priority2"): config("CONNECTIX_ANDROID_PRIORITY2_FILE_ID", default="").strip(),
+    ("connectix", "android", "priority3"): config("CONNECTIX_ANDROID_PRIORITY3_FILE_ID", default="").strip(),
+    ("connectix", "windows", ""): config("CONNECTIX_WINDOWS_FILE_ID", default="").strip(),
     ("connectix", "linux", ""): config("CONNECTIX_LINUX_FILE_ID", default="").strip(),
     ("happ", "android", ""): config("HAPP_ANDROID_FILE_ID", default="").strip(),
     ("happ", "windows", ""): config("HAPP_WINDOWS_FILE_ID", default="").strip(),
     ("happ", "linux", ""): config("HAPP_LINUX_FILE_ID", default="").strip(),
-    ("v2rayng", "android", "arm64"): config(
-        "V2RAYNG_ANDROID_ARM64_FILE_ID", default=""
-    ).strip(),
-    ("v2rayng", "android", "arm32"): config(
-        "V2RAYNG_ANDROID_ARM32_FILE_ID", default=""
-    ).strip(),
+    ("v2rayng", "android", "arm64"): config("V2RAYNG_ANDROID_ARM64_FILE_ID", default="").strip(),
+    ("v2rayng", "android", "arm32"): config("V2RAYNG_ANDROID_ARM32_FILE_ID", default="").strip(),
 }
-CONNECTIX_LINUX_DOWNLOAD_URL = config(
-    "CONNECTIX_LINUX_DOWNLOAD_URL", default=""
-).strip()
+CONNECTIX_LINUX_DOWNLOAD_URL = config("CONNECTIX_LINUX_DOWNLOAD_URL", default="").strip()
+
+# Protect seller-panel credential verification against repeated guessing.
+SUBSCRIPTION_IMPORT_MAX_ATTEMPTS = config("SUBSCRIPTION_IMPORT_MAX_ATTEMPTS", default=5, cast=int)
+SUBSCRIPTION_IMPORT_ATTEMPT_WINDOW_SECONDS = config(
+    "SUBSCRIPTION_IMPORT_ATTEMPT_WINDOW_SECONDS", default=3600, cast=int
+)
+
+# Card transfer checkout; SMS automation is separately opt-in per trusted relay.
+PAYMENT_MODE = config("PAYMENT_MODE", default="manual_card")
+
+# Explicit temporary HTTP mode for the trusted phone endpoint only. Keep other
+# production routes' HTTPS redirect and secure-cookie policy unchanged.
+SMS_RELAY_ALLOW_HTTP = config("SMS_RELAY_ALLOW_HTTP", default=False, cast=bool)
+SMS_RELAY_HTTP_PATH = r"^payments/sms-relay/[A-Za-z0-9_-]+/$"
+SECURE_REDIRECT_EXEMPT = [SMS_RELAY_HTTP_PATH] if SMS_RELAY_ALLOW_HTTP else []

@@ -30,9 +30,7 @@ def compact_plan_specs(plan):
         details.append(
             f"📅{number(plan.duration_value)}{DURATION_LABELS[plan.duration_unit]}"
         )
-    return " ".join(
-        item.translate(PERSIAN_DIGITS) for item in details
-    ) + plan_gift_label(plan)
+    return " ".join(item.translate(PERSIAN_DIGITS) for item in details) + plan_gift_label(plan)
 
 
 def connectix_service_category(group_name, fallback="normal"):
@@ -82,14 +80,12 @@ CONNECTIX_DELIVERY_INSTRUCTIONS = (
 def connectix_account_message(subscription, *, subscription_url=None):
     """Single Telegram HTML template for ready Connectix credentials."""
     from html import escape
-
     plan = subscription.plan
-    services = {"normal": "نرمال", "royal": "رویال", "iran_ip": "آی‌پی ایران"}
     lines = [
         "📱 <b>اطلاعات اشتراک</b>",
         "",
-        f"🩺 نوع سرویس: {escape(services.get(plan.service_category, plan.get_service_category_display()))}",
-        f"📋 نوع اشتراک: {escape(compact_plan_specs(plan))}",
+        f"🩺 نوع سرویس: {escape(subscription_service_label(subscription))}",
+        f"📋 نوع اشتراک: {escape(compact_plan_specs(plan) if plan else subscription_plan_label(subscription))}",
         f"🏷 نام اشتراک: {escape(subscription.display_name or 'نام‌گذاری نشده')}",
         f"👤 نام کاربری: <code>{escape(subscription.connectix_username or '—')}</code>",
         f"🔑 رمز عبور: <code>{escape(subscription.connectix_password or '—')}</code>",
@@ -97,16 +93,27 @@ def connectix_account_message(subscription, *, subscription_url=None):
         CONNECTIX_DELIVERY_INSTRUCTIONS,
     ]
     if subscription_url is not None:
-        lines[-1] = (
-            "🔬شما اشتراک اپلیکیشن کانکتیکس دریافت کردید و برای دریافت حداکثر کیفیت "
-            "توصیه اصلی ما نصب و استفاده از اشتراک داخل همین برنامه است."
-        )
-        lines.extend(
-            [
-                "",
-                "🔗ساب / کانفیگ جهت استفاده در برنامه های V2RAY :",
-                "",
-                escape(subscription_url),
-            ]
-        )
+        lines[-1] = ("🔬شما اشتراک اپلیکیشن کانکتیکس دریافت کردید و برای دریافت حداکثر کیفیت "
+                     "توصیه اصلی ما نصب و استفاده از اشتراک داخل همین برنامه است.")
+        lines.extend(["", "🔗ساب / کانفیگ جهت استفاده در برنامه های V2RAY :", "",
+                      escape(subscription_url)])
     return "\n".join(lines)
+
+
+def subscription_plan_label(subscription):
+    """Use the provider's recorded title when a legacy account has no local plan."""
+    if subscription.plan_id:
+        return subscription.plan.name
+    remote = getattr(subscription, "remote_account", None)
+    metadata = (remote.metadata or {}) if remote else {}
+    return str(metadata.get("plan_name") or "اشتراک موجود")[:200]
+
+
+def subscription_service_label(subscription):
+    if subscription.plan_id:
+        return {"normal": "نرمال", "royal": "رویال", "iran_ip": "آی‌پی ایران"}.get(
+            subscription.plan.service_category, subscription.plan.get_service_category_display()
+        )
+    remote = getattr(subscription, "remote_account", None)
+    metadata = (remote.metadata or {}) if remote else {}
+    return str(metadata.get("group_name") or "—")[:100]

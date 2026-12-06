@@ -4,20 +4,15 @@ Admin configuration for accounts app
 
 from django import forms
 from django.contrib import admin, messages
+from apps.accounts.admin_delete import ForceDeleteAdminMixin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.contrib.auth.forms import ReadOnlyPasswordHashField
-from django.db.models import Exists, F, OuterRef, Q, Subquery, Sum
-from django.http import HttpResponseForbidden
 from django.urls import path
+from django.http import HttpResponseForbidden
+from .admin_export import ActiveSubscriptionFilter, ActiveServiceFilter, export_customers
+from django.db.models import Exists, F, OuterRef, Q, Subquery, Sum
 
-from apps.accounts.admin_delete import ForceDeleteAdminMixin
 from apps.referrals.models import RewardAccount
-
-from .admin_export import (
-    ActiveServiceFilter,
-    ActiveSubscriptionFilter,
-    export_customers,
-)
 from .models import AuditLog, Permission, Role, User, UserProfile, UserRole, UserSession
 
 
@@ -59,6 +54,23 @@ class UserChangeForm(forms.ModelForm):
     """A form for updating users"""
 
     password = ReadOnlyPasswordHashField()
+
+    def clean_referred_by(self):
+        value=self.cleaned_data.get('referred_by')
+        previous=User.objects.filter(pk=self.instance.pk).values_list('referred_by_id',flat=True).first() if self.instance.pk else None
+        if previous and (not value or value.pk!=previous):
+            raise forms.ValidationError('معرف قبلی را بدون تطبیق سوابق مالی نمی‌توان حذف یا جایگزین کرد.')
+        if value:
+            if value.pk==self.instance.pk or value.brand_id!=self.instance.brand_id:
+                raise forms.ValidationError('معرف باید کاربر دیگری از همین برند باشد.')
+            seen={self.instance.pk}
+            ancestor=value
+            while ancestor:
+                if ancestor.pk in seen:
+                    raise forms.ValidationError('انتساب معرف نباید چرخه ایجاد کند.')
+                seen.add(ancestor.pk)
+                ancestor=User.objects.filter(pk=ancestor.referred_by_id).first() if ancestor.referred_by_id else None
+        return value
 
     class Meta:
         model = User
@@ -174,29 +186,14 @@ class PurchaseHistoryFilter(admin.SimpleListFilter):
         if value not in {"none", "paid"}:
             return queryset
         from apps.orders.models import Order, Payment
-
-        paid_orders = (
-            Order.objects.filter(
-                user_id=OuterRef("pk"),
-                brand_id=OuterRef("brand_id"),
-                status__in=(
-                    Order.OrderStatus.PAID,
-                    Order.OrderStatus.PROCESSING,
-                    Order.OrderStatus.COMPLETED,
-                ),
-            )
-            .exclude(order_type=Order.OrderType.REWARD_REDEMPTION)
-            .annotate(
-                paid_total=Sum(
-                    "payments__amount",
-                    filter=Q(payments__status=Payment.PaymentStatus.CONFIRMED),
-                )
-            )
-            .filter(final_price__gt=0, paid_total__gte=F("final_price"))
-        )
-        return queryset.alias(has_paid_order=Exists(paid_orders)).filter(
-            has_paid_order=(value == "paid")
-        )
+        paid_orders = Order.objects.filter(
+            user_id=OuterRef("pk"), brand_id=OuterRef("brand_id"),
+            status__in=(Order.OrderStatus.PAID, Order.OrderStatus.PROCESSING,
+                        Order.OrderStatus.COMPLETED),
+        ).exclude(order_type=Order.OrderType.REWARD_REDEMPTION).annotate(
+            paid_total=Sum("payments__amount", filter=Q(payments__status=Payment.PaymentStatus.CONFIRMED))
+        ).filter(final_price__gt=0, paid_total__gte=F("final_price"))
+        return queryset.alias(has_paid_order=Exists(paid_orders)).filter(has_paid_order=(value == "paid"))
 
 
 class ProfileProgressFilter(admin.SimpleListFilter):
@@ -215,38 +212,59 @@ class ProfileProgressFilter(admin.SimpleListFilter):
         if stage not in {"incomplete", "initial", "complete"}:
             return queryset
         profiles = UserProfile.objects.filter(user_id=OuterRef("pk"))
-        has_device = Exists(
-            profiles.filter(
-                Q(devices__0__isnull=False)
-                | (Q(device_type__isnull=False) & ~Q(device_type=""))
-            )
-        )
-        fully_completed = Exists(
-            profiles.filter(
-                ~Q(living_location=""),
-            )
-        )
-        queryset = queryset.alias(
-            has_device=has_device, has_full_profile=fully_completed
-        )
-        initial = (
-            Q(full_name__isnull=False)
-            & ~Q(full_name="")
-            & Q(phone_number__isnull=False)
-            & ~Q(phone_number="")
-            & Q(has_device=True)
-        )
+        has_device = Exists(profiles.filter(
+            Q(devices__0__isnull=False) | (Q(device_type__isnull=False) & ~Q(device_type=""))
+        ))
+        fully_completed = Exists(profiles.filter(
+            ~Q(living_location=""),
+        ))
+        queryset = queryset.alias(has_device=has_device, has_full_profile=fully_completed)
+        initial = (Q(full_name__isnull=False) & ~Q(full_name="") &
+                   Q(phone_number__isnull=False) & ~Q(phone_number="") & Q(has_device=True))
         if stage == "incomplete":
             return queryset.exclude(initial)
         if stage == "initial":
-            return queryset.filter(initial).filter(
-                Q(birth_date__isnull=True) | Q(has_full_profile=False)
-            )
+            return queryset.filter(initial).filter(Q(birth_date__isnull=True) | Q(has_full_profile=False))
         return queryset.filter(initial, birth_date__isnull=False, has_full_profile=True)
 
 
 @admin.register(User)
 class UserAdmin(ForceDeleteAdminMixin, BaseUserAdmin):
+    def save_model(self, request, obj, form, change):
+        from django.core.exceptions import ValidationError
+        from apps.referrals.models import ReferralLink, Referral
+        from apps.referrals.services import attribute_referral
+        previous = User.objects.filter(pk=obj.pk).values_list('referred_by_id', flat=True).first() if change else None
+        selected = obj.referred_by_id
+        if selected and selected != previous:
+            if previous:
+                raise ValidationError("معرف قبلی را نمی‌توان بدون تطبیق سوابق مالی جایگزین کرد.")
+            referrer = User.objects.get(pk=selected)
+            if referrer.brand_id != obj.brand_id or referrer.pk == obj.pk:
+                raise ValidationError("معرف باید کاربر دیگری از همین برند باشد.")
+            obj.referred_by_id = None
+            super().save_model(request, obj, form, change)
+            link, _ = ReferralLink.objects.get_or_create(user=referrer,brand_id=obj.brand_id,is_default=True)
+            if not attribute_referral(user_id=obj.pk,brand_id=obj.brand_id,code=link.code):
+                raise ValidationError("ثبت معرف ممکن نشد؛ چرخه یا انتساب قبلی را بررسی کنید.")
+            Referral.objects.filter(referee_id=obj.pk,brand_id=obj.brand_id).update(source=f"manual-admin:{request.user.pk}")
+            obj.refresh_from_db()
+            return
+        if previous and selected != previous:
+            raise ValidationError("حذف معرف قبلی نیازمند تطبیق سوابق مالی است.")
+        super().save_model(request, obj, form, change)
+
+    def get_readonly_fields(self, request, obj=None):
+        fields = tuple(super().get_readonly_fields(request, obj))
+        if not request.user.is_superuser:
+            fields += ("is_superuser", "is_staff", "groups", "user_permissions", "admin_brands", "user_type", "brand")
+        return fields
+
+    def has_change_permission(self, request, obj=None):
+        if obj and not request.user.is_superuser and (obj.is_superuser or obj.is_staff):
+            return False
+        return super().has_change_permission(request, obj)
+
     form = UserChangeForm
     add_form = UserCreationForm
 
@@ -368,11 +386,8 @@ class UserAdmin(ForceDeleteAdminMixin, BaseUserAdmin):
     def get_urls(self):
         urls = super().get_urls()
         return [
-            path(
-                "export-filtered-xlsx/",
-                self.admin_site.admin_view(self.export_filtered_xlsx),
-                name="accounts_user_export_filtered_xlsx",
-            ),
+            path("export-filtered-xlsx/", self.admin_site.admin_view(self.export_filtered_xlsx),
+                 name="accounts_user_export_filtered_xlsx"),
         ] + urls
 
     def export_filtered_xlsx(self, request):
@@ -396,9 +411,7 @@ class UserAdmin(ForceDeleteAdminMixin, BaseUserAdmin):
         ).values("lifetime_points")[:1]
         return qs.annotate(account_lifetime_points=Subquery(reward_points))
 
-    @admin.display(
-        description="Lifetime reward points", ordering="account_lifetime_points"
-    )
+    @admin.display(description="Lifetime reward points", ordering="account_lifetime_points")
     def account_lifetime_points(self, obj):
         return obj.account_lifetime_points or 0
 
@@ -488,7 +501,6 @@ class UserAdmin(ForceDeleteAdminMixin, BaseUserAdmin):
         return response
 
     export_users_csv.short_description = "Export selected users to CSV"
-
 
 @admin.register(UserProfile)
 class UserProfileAdmin(ForceDeleteAdminMixin, admin.ModelAdmin):

@@ -30,38 +30,31 @@ async def provision_order_subscription(order_id: int) -> Subscription | None:
         "brand", "user", "recipient", "plan", "plan__vpn_provider"
     ).aget(pk=order_id)
     from apps.orders.renewal import is_renewal_order
-
     if is_renewal_order(order):
         return None
-    subscription = (
-        await Subscription.objects.filter(order=order)
-        .select_related("vpn_provider", "plan", "owner")
-        .afirst()
-    )
+    subscription = await Subscription.objects.filter(order=order).select_related(
+        "vpn_provider", "plan", "owner"
+    ).afirst()
     if subscription and subscription.status == Subscription.SubscriptionStatus.ACTIVE:
         return subscription
 
     provider = (
         subscription.vpn_provider
         if subscription
-        else (
-            order.plan.vpn_provider
-            if order.plan.vpn_provider_id
-            else await VPNProvider.objects.filter(
-                brand=order.brand,
-                status=VPNProvider.ProviderStatus.ACTIVE,
-                is_default=True,
-            ).afirst()
-        )
+        else order.plan.vpn_provider
+        if order.plan.vpn_provider_id
+        else await VPNProvider.objects.filter(
+            brand=order.brand,
+            status=VPNProvider.ProviderStatus.ACTIVE,
+            is_default=True,
+        ).afirst()
     )
     if not provider or provider.brand_id != order.brand_id:
         logger.error("No valid provider configured for paid order %s", order.pk)
         if subscription:
             subscription.provisioning_state = "retryable_error"
             subscription.provisioning_error_code = "provider_not_configured"
-            subscription.provisioning_error = (
-                "No active provider is configured for this brand."
-            )
+            subscription.provisioning_error = "No active provider is configured for this brand."
             subscription.provisioning_retryable = True
             await subscription.asave(
                 update_fields=(
@@ -78,9 +71,7 @@ async def provision_order_subscription(order_id: int) -> Subscription | None:
         if subscription:
             subscription.provisioning_state = "retryable_error"
             subscription.provisioning_error_code = "provider_inactive"
-            subscription.provisioning_error = (
-                "The selected provider is currently inactive."
-            )
+            subscription.provisioning_error = "The selected provider is currently inactive."
             subscription.provisioning_retryable = True
             await subscription.asave(
                 update_fields=(
@@ -106,9 +97,7 @@ async def provision_order_subscription(order_id: int) -> Subscription | None:
         end_date = start_date + timedelta(days=duration_days)
 
     if not subscription:
-        vpn_email = (
-            f"user_{order.user_id}_{uuid.uuid4().hex[:8]}@{order.brand.slug}.vpn"
-        )
+        vpn_email = f"user_{order.user_id}_{uuid.uuid4().hex[:8]}@{order.brand.slug}.vpn"
         subscription = await Subscription.objects.acreate(
             brand=order.brand,
             user=order.user,
@@ -118,11 +107,8 @@ async def provision_order_subscription(order_id: int) -> Subscription | None:
             vpn_user_email=vpn_email,
             owner=order.recipient or order.user,
             is_gift=order.order_type == Order.OrderType.GIFT,
-            display_name=(
-                f"{(order.user.full_name or order.user.username)[:33]}_others"[:40]
-                if order.order_type == Order.OrderType.GIFT and not order.recipient_id
-                else ""
-            ),
+            display_name=(f"{(order.user.full_name or order.user.username)[:33]}_others"[:40]
+                          if order.order_type == Order.OrderType.GIFT and not order.recipient_id else ""),
             starts_at=start_date,
             expires_at=end_date,
             traffic_limit_gb=order.plan.traffic_limit_gb,
@@ -237,24 +223,14 @@ async def provision_order_subscription(order_id: int) -> Subscription | None:
                         "hiddify_uuid": str(created_user.uuid),
                         "created_at": timezone.now().isoformat(),
                     }
-                    subscription.vpn_user_email = (
-                        f"{created_user.uuid}@{order.brand.slug}.vpn"
-                    )
+                    subscription.vpn_user_email = f"{created_user.uuid}@{order.brand.slug}.vpn"
                     await subscription.asave(
-                        update_fields=(
-                            "connection_configs",
-                            "vpn_user_email",
-                            "updated_at",
-                        )
+                        update_fields=("connection_configs", "vpn_user_email", "updated_at")
                     )
                     provider.current_users += 1
                     provider.total_subscriptions += 1
                     await provider.asave(
-                        update_fields=(
-                            "current_users",
-                            "total_subscriptions",
-                            "updated_at",
-                        )
+                        update_fields=("current_users", "total_subscriptions", "updated_at")
                     )
                     provider_configs = await client.get_user_configs(
                         secret_uuid=str(created_user.uuid)
@@ -264,8 +240,7 @@ async def provision_order_subscription(order_id: int) -> Subscription | None:
                             config.link
                             for config in provider_configs or []
                             if config.link
-                            and (config.name or "").strip().lower()
-                            == "subscription link"
+                            and (config.name or "").strip().lower() == "subscription link"
                         ),
                         None,
                     )
@@ -345,20 +320,13 @@ async def provision_connectix_subscription(subscription: Subscription) -> bool:
             remote_id = remote_account.remote_id
             username = remote_account.username
         else:
-            unclaimed_gift = (
-                subscription.is_gift and not subscription.order.recipient_id
-            )
+            unclaimed_gift = subscription.is_gift and not subscription.order.recipient_id
             request = ConnectixProvisioningRequest(
                 subscription_id=str(subscription.subscription_id),
                 display_name=(
-                    (
-                        subscription.display_name
-                        or f"{subscription.user.full_name or subscription.user.username}_others"[
-                            :100
-                        ]
-                    )
-                    if unclaimed_gift
-                    else (
+                    (subscription.display_name or
+                     f"{subscription.user.full_name or subscription.user.username}_others"[:100])
+                    if unclaimed_gift else (
                         subscription.display_name
                         or subscription.owner.full_name
                         or subscription.owner.get_full_name()
@@ -436,10 +404,7 @@ async def provision_connectix_subscription(subscription: Subscription) -> bool:
         await remote_account.asave()
         subscription.subscription_url = record.subscription_link
         from apps.subscriptions.usage import connectix_consumption_gb
-
-        used = connectix_consumption_gb(
-            record.used_traffic, provider.configuration or {}
-        )
+        used = connectix_consumption_gb(record.used_traffic, provider.configuration or {})
         if used is not None:
             subscription.traffic_used_gb = used
         subscription.connectix_username = record.username or username

@@ -1,7 +1,6 @@
-"""One lifecycle warning per subscription term: six days or ten-percent traffic."""
+"""One lifecycle warning per subscription term: fifteen percent of remaining time or traffic."""
 
 import hashlib
-import math
 import re
 from datetime import timedelta
 from decimal import Decimal, InvalidOperation
@@ -14,8 +13,7 @@ from apps.referrals.tasks import _queue_once
 from .models import Subscription
 from .usage import consumed_traffic_gb
 
-REMINDER_DAYS = 6
-REMAINING_TRAFFIC_PERCENT = Decimal("10")
+REMAINING_TRAFFIC_PERCENT = Decimal("15")
 _FARSI_DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
 
 
@@ -25,8 +23,7 @@ def warning_cycle(subscription):
     metadata = (remote.metadata or {}) if remote else {}
     remote_expiry = (
         str(metadata.get("expire_date") or "").strip()
-        if subscription.vpn_provider.provider_type == "connectix"
-        else ""
+        if subscription.vpn_provider.provider_type == "connectix" else ""
     )
     if remote_expiry:
         anchor = f"remote:{remote_expiry}"
@@ -34,7 +31,7 @@ def warning_cycle(subscription):
         anchor = subscription.expires_at.isoformat()
     else:
         # Without an expiry date, a renewal cannot be reliably detected.
-        anchor = f"{subscription.starts_at.isoformat()}:{subscription.plan_id}"
+        anchor = f"{subscription.starts_at.isoformat() if subscription.starts_at else subscription.created_at.isoformat()}:{subscription.plan_id}"
     raw = f"{subscription.pk}:{anchor}"
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:24]
 
@@ -46,17 +43,9 @@ def warning_key(subscription):
 
 def _remote_days_left(subscription, *, now):
     remote = getattr(subscription, "remote_account", None)
-    if (
-        not remote
-        or not remote.last_synced_at
-        or remote.last_synced_at < now - timedelta(minutes=30)
-    ):
+    if not remote or not remote.last_synced_at or remote.last_synced_at < now - timedelta(minutes=30):
         return None
-    raw = (
-        str((remote.metadata or {}).get("remains_days") or "")
-        .translate(_FARSI_DIGITS)
-        .strip()
-    )
+    raw = str((remote.metadata or {}).get("remains_days") or "").translate(_FARSI_DIGITS).strip()
     match = re.fullmatch(r"(\d+(?:\.\d+)?)\s*(?:days?|روز)?", raw, flags=re.IGNORECASE)
     if not match:
         return None
@@ -77,44 +66,30 @@ def warning_reason(subscription, *, now=None):
 
     remote_days = (
         _remote_days_left(subscription, now=now)
-        if subscription.vpn_provider.provider_type == "connectix"
-        else None
+        if subscription.vpn_provider.provider_type == "connectix" else None
     )
     # Provider-reported remaining days take precedence over a stale local
     # expiry timestamp after an upstream renewal.
     if remote_days is not None and remote_days <= 0:
         return None
-    if (
-        remote_days is None
-        and subscription.expires_at
-        and subscription.expires_at <= now
-    ):
+    if remote_days is None and subscription.expires_at and subscription.expires_at <= now:
         return None
     if remote_days is not None:
         days_left = remote_days
     elif subscription.expires_at:
-        days_left = Decimal(
-            str((subscription.expires_at - now).total_seconds())
-        ) / Decimal(86400)
+        days_left = Decimal(str((subscription.expires_at - now).total_seconds())) / Decimal(86400)
     else:
         days_left = None
-    if days_left is not None and Decimal(0) < days_left <= REMINDER_DAYS:
-        # Avoid telling a subscriber there are six days remaining when the
-        # scheduler first sees an account whose expiry is much nearer.
-        days_rounded = max(1, math.ceil(days_left))
-        return (
-            "time",
-            f"⏰ از تایم اشتراک شما {str(days_rounded).translate(str.maketrans('0123456789', '۰۱۲۳۴۵۶۷۸۹'))} روز مانده است!",
-        )
-
+    from .observations import total_days
+    from .usage import remaining_usage
+    duration = total_days(subscription)
+    low_time = bool(duration and days_left is not None and Decimal(0) < days_left <= duration * Decimal("0.15"))
     limit = subscription.traffic_limit_gb
-    if limit is None or limit <= 0:
-        return None
     used = consumed_traffic_gb(subscription)
-    if used is None:
-        return None
-    if used >= (limit * (Decimal(100) - REMAINING_TRAFFIC_PERCENT) / Decimal(100)):
-        return "traffic", "📉 تنها ۱۰٪ یا کمتر از حجم اشتراک شما باقی مانده است!"
+    low_traffic = bool(limit and used is not None and used < limit and used >= limit * Decimal("0.85"))
+    if low_time or low_traffic:
+        traffic, time_left = remaining_usage(subscription, now=now)
+        return ("time" if low_time else "traffic"), f"⏳ زمان باقی‌مانده: {time_left}\n📊 حجم باقی‌مانده: {traffic}"
     return None
 
 
@@ -152,13 +127,7 @@ def scan_subscription_warnings(*, limit=500, now=None):
         kind, first_line = reason
         key = warning_key(subscription)
         buttons = [
-            [
-                {
-                    "text": "👥 معرفی دوستان",
-                    "callback_data": "referral_system",
-                    "style": "success",
-                }
-            ],
+            [{"text": "👥 معرفی دوستان", "callback_data": "referral_system", "style": "success"}],
             [{"text": "🎯 نحوه کسب امتیاز", "callback_data": "how_to_earn"}],
         ]
         if _queue_once(
@@ -166,10 +135,8 @@ def scan_subscription_warnings(*, limit=500, now=None):
             brand_id=subscription.brand_id,
             notification_type=GamificationNotification.NotificationType.SUBSCRIPTION_LOW,
             dedupe_key=key,
-            text=(
-                first_line + "\n\nهمین الان با معرفی فقط چند نفر در این سیستم "
-                "برای همیشه بدون هزینه اشتراک دریافت کنید!"
-            ),
+            text=(first_line + "\n\nهمین الان با معرفی فقط چند نفر در این سیستم "
+                  "می‌توانید هزینه اشتراک ماه بعدتان را کاهش دهید."),
             buttons_data=buttons,
             metadata={
                 "event": "subscription_low",

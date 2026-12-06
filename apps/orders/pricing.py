@@ -1,5 +1,4 @@
 """Checkout cash-credit denomination, independent of wallet accounting."""
-
 from decimal import Decimal
 
 # One thousand tomans, expressed in the currency of the order.

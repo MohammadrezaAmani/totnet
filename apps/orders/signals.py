@@ -1,10 +1,12 @@
 import logging
+from html import escape
 
 from django.db import transaction
 from django.db.models import Sum
 from django.db.models.signals import post_delete, post_save, pre_save
 from django.dispatch import receiver
 from django.utils import timezone
+from utils.jalali import jalali_date
 
 from apps.orders.models import Order, Payment, Wallet, WalletTransaction
 from apps.subscriptions.models import Subscription
@@ -104,8 +106,9 @@ def wallet_transaction_deleted(sender, instance, **kwargs):
     if wallet is None:
         return
 
-    wallet.balance = instance.balance_before
-    wallet.save(update_fields=["balance", "updated_at"])
+    from django.db.models import F
+    delta = instance.balance_after - instance.balance_before
+    Wallet.objects.filter(pk=wallet.pk).update(balance=F("balance")-delta)
 
     logger.warning(
         "Wallet transaction %s deleted. Wallet restored.",
@@ -147,17 +150,12 @@ def payment_post_save(sender, instance, created, **kwargs):
         return
 
     if instance.status == Payment.PaymentStatus.FAILED:
-
         def cleanup_rejected_receipts(payment_id=instance.pk):
             try:
                 from apps.orders.tasks import delete_confirmed_admin_receipts
-
                 delete_confirmed_admin_receipts.delay(payment_id)
             except Exception:
-                logger.exception(
-                    "Could not queue rejected receipt cleanup for %s", payment_id
-                )
-
+                logger.exception("Could not queue rejected receipt cleanup for %s", payment_id)
         transaction.on_commit(cleanup_rejected_receipts)
 
     # ---------------------------------------------------------------
@@ -165,43 +163,31 @@ def payment_post_save(sender, instance, created, **kwargs):
     # ---------------------------------------------------------------
     if instance.status == Payment.PaymentStatus.CONFIRMED:
         from apps.referrals.models import UserChallenge
-
         if UserChallenge.objects.filter(entry_payment_id=instance.pk).exists():
             from apps.referrals.gamification import activate_challenge_from_payment
-
             activate_challenge_from_payment(payment_id=instance.pk)
-
         # Includes approvals via Telegram, Django Admin and other verified paths.
         # Never delete before the payment status has committed successfully.
         def cleanup_admin_receipts(payment_id=instance.pk):
             try:
                 from apps.orders.tasks import delete_confirmed_admin_receipts
-
                 delete_confirmed_admin_receipts.delay(payment_id)
             except Exception:
-                logger.exception(
-                    "Could not enqueue receipt cleanup for payment %s", payment_id
-                )
+                logger.exception("Could not enqueue receipt cleanup for payment %s", payment_id)
 
         transaction.on_commit(cleanup_admin_receipts)
-
         def notify_channel(payment_id=instance.pk):
             try:
                 from apps.bot.operational import queue_confirmed_payment_event
-
                 queue_confirmed_payment_event(payment_id=payment_id)
             except Exception:
                 logger.exception("Could not queue channel payment event %s", payment_id)
-
         transaction.on_commit(notify_channel)
         if instance.order:
             order = instance.order
-            confirmed_total = (
-                Payment.objects.filter(
-                    order=order, status=Payment.PaymentStatus.CONFIRMED
-                ).aggregate(total=Sum("amount"))["total"]
-                or 0
-            )
+            confirmed_total = Payment.objects.filter(
+                order=order, status=Payment.PaymentStatus.CONFIRMED
+            ).aggregate(total=Sum("amount"))["total"] or 0
             if confirmed_total < order.final_price:
                 if order.status != Order.OrderStatus.AWAITING_PAYMENT:
                     order.status = Order.OrderStatus.AWAITING_PAYMENT
@@ -212,44 +198,22 @@ def payment_post_save(sender, instance, created, **kwargs):
                     order.save(update_fields=["status", "updated_at"])
 
                 from apps.orders.renewal import is_renewal_order
-
                 if is_renewal_order(order):
-                    order.admin_notes = "Paid renewal requires manual provider review; do not create a new account."
-                    order.save(update_fields=["admin_notes", "updated_at"])
-                    from apps.bot.operational import queue_operational_event
-
-                    queue_operational_event(
-                        brand_id=order.brand_id,
-                        dedupe_key=f"renewal-review:{order.pk}",
-                        text=f"⚠️ تمدید نیازمند بررسی: {order.order_number}",
-                    )
+                    from apps.subscriptions.tasks import apply_paid_plan_addition
+                    transaction.on_commit(lambda order_pk=order.pk: apply_paid_plan_addition.delay(order_pk))
                     return
 
                 # A paid gift without a recipient becomes a redeemable link,
                 # never a provider account owned by its purchaser.
-                if (
-                    order.order_type == Order.OrderType.GIFT
-                    and order.recipient_id is None
-                ):
+                if order.order_type == Order.OrderType.GIFT and order.recipient_id is None:
                     from apps.orders.checkout_links import issue_paid_gift
-
                     voucher = issue_paid_gift(order_id=order.pk)
                     if not voucher:
                         logger.error("Paid gift %s could not issue a voucher", order.pk)
-                    provider = (
-                        order.plan.vpn_provider
-                        if order.plan.vpn_provider_id
-                        else VPNProvider.objects.filter(
-                            brand=order.brand,
-                            status=VPNProvider.ProviderStatus.ACTIVE,
-                            is_default=True,
-                        ).first()
-                    )
-                    if (
-                        provider
-                        and provider.brand_id == order.brand_id
-                        and provider.status == VPNProvider.ProviderStatus.ACTIVE
-                    ):
+                    provider = order.plan.vpn_provider if order.plan.vpn_provider_id else VPNProvider.objects.filter(
+                        brand=order.brand, status=VPNProvider.ProviderStatus.ACTIVE, is_default=True,
+                    ).first()
+                    if provider and provider.brand_id == order.brand_id and provider.status == VPNProvider.ProviderStatus.ACTIVE:
                         subscription, _ = Subscription.objects.get_or_create(
                             order=order,
                             defaults={
@@ -259,30 +223,21 @@ def payment_post_save(sender, instance, created, **kwargs):
                                 "plan": order.plan,
                                 "vpn_provider": provider,
                                 "is_gift": True,
-                                "display_name": f"{(order.user.full_name or order.user.username)[:33]}_others"[
-                                    :40
-                                ],
+                                "display_name": f"{(order.user.full_name or order.user.username)[:33]}_others"[:40],
                                 "status": Subscription.SubscriptionStatus.PENDING,
                                 "starts_at": timezone.now(),
                                 "traffic_limit_gb": order.plan.traffic_limit_gb,
                             },
                         )
                         transaction.on_commit(
-                            lambda subscription_pk=subscription.pk: (
-                                _enqueue_order_provisioning(subscription_pk)
-                            )
+                            lambda subscription_pk=subscription.pk: _enqueue_order_provisioning(subscription_pk)
                         )
                     else:
-                        logger.error(
-                            "Paid gift %s has no active VPN provider", order.pk
-                        )
+                        logger.error("Paid gift %s has no active VPN provider", order.pk)
                     from apps.referrals.services import snapshot_gift_reward
-
                     snapshot_gift_reward(order_id=order.pk)
                     transaction.on_commit(
-                        lambda payment_id=instance.payment_id: _enqueue_referral_reward(
-                            payment_id
-                        )
+                        lambda payment_id=instance.payment_id: _enqueue_referral_reward(payment_id)
                     )
                     return
 
@@ -315,8 +270,8 @@ def payment_post_save(sender, instance, created, **kwargs):
                         },
                     )
                     transaction.on_commit(
-                        lambda subscription_id=subscription.pk: (
-                            _enqueue_order_provisioning(subscription_id)
+                        lambda subscription_id=subscription.pk: _enqueue_order_provisioning(
+                            subscription_id
                         )
                     )
                 else:
@@ -339,14 +294,11 @@ def payment_post_save(sender, instance, created, **kwargs):
                     )
                 if order.order_type == Order.OrderType.GIFT:
                     from apps.referrals.services import snapshot_gift_reward
-
                     snapshot_gift_reward(order_id=order.pk)
                 # Referral rewards run outside the payment transaction. The task is
                 # idempotent and a periodic recovery task covers enqueue failures.
                 transaction.on_commit(
-                    lambda payment_id=instance.payment_id: _enqueue_referral_reward(
-                        payment_id
-                    )
+                    lambda payment_id=instance.payment_id: _enqueue_referral_reward(payment_id)
                 )
         if instance.wallet_id and not instance.order_id:
             _apply_payment_wallet_delta(
@@ -372,12 +324,9 @@ def payment_post_save(sender, instance, created, **kwargs):
     # ---------------------------------------------------------------
     elif instance.status == Payment.PaymentStatus.FAILED:
         if instance.order:
-            confirmed_total = (
-                Payment.objects.filter(
-                    order=instance.order, status=Payment.PaymentStatus.CONFIRMED
-                ).aggregate(total=Sum("amount"))["total"]
-                or 0
-            )
+            confirmed_total = Payment.objects.filter(
+                order=instance.order, status=Payment.PaymentStatus.CONFIRMED
+            ).aggregate(total=Sum("amount"))["total"] or 0
             instance.order.status = (
                 Order.OrderStatus.AWAITING_PAYMENT
                 if confirmed_total > 0
@@ -400,12 +349,9 @@ def payment_post_save(sender, instance, created, **kwargs):
     # ---------------------------------------------------------------
     elif instance.status == Payment.PaymentStatus.CANCELLED:
         if instance.order:
-            confirmed_total = (
-                Payment.objects.filter(
-                    order=instance.order, status=Payment.PaymentStatus.CONFIRMED
-                ).aggregate(total=Sum("amount"))["total"]
-                or 0
-            )
+            confirmed_total = Payment.objects.filter(
+                order=instance.order, status=Payment.PaymentStatus.CONFIRMED
+            ).aggregate(total=Sum("amount"))["total"] or 0
             instance.order.status = (
                 Order.OrderStatus.AWAITING_PAYMENT
                 if confirmed_total > 0
@@ -440,6 +386,7 @@ def _enqueue_referral_reward(payment_id):
 def _enqueue_order_provisioning(subscription_id):
     from apps.subscriptions.tasks import provision_paid_order
 
+    order_id = None
     try:
         order_id = Subscription.objects.values_list("order_id", flat=True).get(
             pk=subscription_id
@@ -481,12 +428,9 @@ def order_completed_post_save(sender, instance, created, **kwargs):
     if instance.status != Order.OrderStatus.COMPLETED:
         return
 
-    confirmed_total = (
-        Payment.objects.filter(
-            order=instance, status=Payment.PaymentStatus.CONFIRMED
-        ).aggregate(total=Sum("amount"))["total"]
-        or 0
-    )
+    confirmed_total = Payment.objects.filter(
+        order=instance, status=Payment.PaymentStatus.CONFIRMED
+    ).aggregate(total=Sum("amount"))["total"] or 0
     if instance.final_price > confirmed_total:
         logger.warning(
             "Completed order %s is not fully paid; provisioning was not started",
@@ -495,7 +439,6 @@ def order_completed_post_save(sender, instance, created, **kwargs):
         return
 
     from apps.orders.renewal import is_renewal_order
-
     if is_renewal_order(instance):
         return
     if instance.order_type == Order.OrderType.GIFT and not instance.recipient_id:

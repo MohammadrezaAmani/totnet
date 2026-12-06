@@ -1,0 +1,11 @@
+Using existing test database for alias 'default'...
+
+.............
+----------------------------------------------------------------------
+Ran 13 tests in 3.743s
+
+OK
+Preserving test database for alias 'default'...
+
+Found 13 test(s).
+System check identified no issues (0 silenced).

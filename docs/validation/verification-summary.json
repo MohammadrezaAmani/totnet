@@ -1,0 +1,187 @@
+{
+  "date": "2026-12-05",
+  "postgresql_tests": {
+    "count": 395,
+    "passed": 395,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "settings": "config.release_test_settings"
+  },
+  "schema_upgrade_and_database_restore": {
+    "baseline_migration_targets": [
+      [
+        "accounts",
+        "0006_userprofile_channel_membership"
+      ],
+      [
+        "admin",
+        "0003_logentry_add_action_flag_choices"
+      ],
+      [
+        "auth",
+        "0012_alter_user_first_name_max_length"
+      ],
+      [
+        "bot",
+        "0007_operationalnotice"
+      ],
+      [
+        "brands",
+        "0009_brand_default_gift_expiry_72"
+      ],
+      [
+        "broadcasts",
+        "0001_initial"
+      ],
+      [
+        "contenttypes",
+        "0002_remove_content_type_name"
+      ],
+      [
+        "orders",
+        "0015_order_wallet_opt_out"
+      ],
+      [
+        "referrals",
+        "0022_referral_access_marketing_unlock"
+      ],
+      [
+        "sessions",
+        "0001_initial"
+      ],
+      [
+        "subscriptions",
+        "0021_subscription_plan_addition"
+      ],
+      [
+        "support",
+        "0005_usefulcontentmessage"
+      ],
+      [
+        "vpn_providers",
+        "0005_alter_vpnprovider_api_key"
+      ]
+    ],
+    "migration_upgrade": "PASS",
+    "existing_wallet_and_profile_preserved": true,
+    "gender_removed_as_requested": true,
+    "postgresql_dump_restore": "PASS",
+    "table_count": 117,
+    "table_rows_and_hashes_equal": true,
+    "row_count": 145,
+    "sms_replay_evidence_and_purchase_context_preserved": true
+  },
+  "external_telegram_and_provider_acceptance": {
+    "telegram_bot": "not performed for final handoff; automatic suite uses simulated Telegram",
+    "vpn_panel": "not_connected"
+  },
+  "production_deployment": "not_performed",
+  "full_container_restore": "not_run_docker_engine_unavailable",
+  "payment_mode": "manual_card",
+  "previous_deployment_settings_validation": {
+    "count": 330,
+    "failures": 0,
+    "errors": 0
+  },
+  "clinic_ui": "PASS: 7 new regression tests, local staging restarted",
+  "previous_clinic_ui_sqlite_tests": {
+    "count": 337,
+    "failures": 0,
+    "errors": 0
+  },
+  "keyboard_fix": "PASS: 337 PostgreSQL tests; persistent keyboard present on onboarding; live test bot restarted",
+  "sqlite_tests": {
+    "count": 395,
+    "passed": 394,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 1,
+    "skip_reason": "PostgreSQL row-lock concurrency test"
+  },
+  "compact_navigation": "PASS: six new regressions; active message reused; runtime Telegram polling healthy",
+  "ui_polish": {
+    "change": "cosmetic_only",
+    "current_focused_tests": 13,
+    "failures": 0,
+    "errors": 0,
+    "full_suite": "previous_version_343_each"
+  },
+  "profile_incentives": "retired_without_reversing_historical_rewards",
+  "purchase_profile_gate": "preserved; transactional notice retained",
+  "staging_migration": "referrals.0027 applied",
+  "support_and_legacy_referrals": "PASS: optional triage; reviewed active legacy introductions; 3h delay; no retroactive money",
+  "staging_migrations": [
+    "brands.0012",
+    "support.0007",
+    "support.0008",
+    "orders.0018",
+    "orders.0019"
+  ],
+  "staging_legacy_scheduler": "not verified after host restart",
+  "purchase_picker": "PASS: multiple devices and networks; explicit confirmation; colored user counts; name-only entry; order snapshots",
+  "preserve_user_messages": "PASS: incoming commands and profile input preserved; username retained; only password input removed",
+  "sms_relay": {
+    "repository": "https://github.com/Mohammadrezaamani/sms-relay",
+    "commit": "a07bbe0327e0e257d12bbbbbf1f7812e6a919c84",
+    "focused_tests": 30,
+    "integration": "authenticated JSON endpoint and exact credit matching; manual receipt fallback",
+    "phone_test": "pending",
+    "real_maskan_template": "provided by user; implemented and tested with synthetic account",
+    "real_bank_transfer": "not_performed",
+    "default_auto_confirm": false,
+    "security_model": "explicitly trusted operator phone, not authoritative bank API",
+    "phone_apk_installed": "reported by user; end-to-end phone acceptance pending",
+    "amount_unit": "IRR confirmed by user",
+    "sender_allowlist": "optional by user decision; trusted phone endpoint still required",
+    "unique_amount_max_extra_toman": 999,
+    "android_filter_tests": 18,
+    "android_filter_patch": "tools/sms-relay-maskan.patch",
+    "full_android_apk_build": "not_performed",
+    "phone_update": "pending",
+    "http_mode": "explicit opt-in requested by user; implemented and tested; not deployed",
+    "http_server": "http://65.109.211.56:8000",
+    "private_http_destination": "not generated on server"
+  },
+  "backup_control_flow": {
+    "scope": "actual Bash backup control flow with fake Docker/flock/rclone; not a container restore",
+    "cases": [
+      {
+        "case": "none",
+        "result": "PASS",
+        "exit_code": 0
+      },
+      {
+        "case": "dump",
+        "result": "PASS",
+        "exit_code": 1
+      },
+      {
+        "case": "stop",
+        "result": "PASS",
+        "exit_code": 1
+      },
+      {
+        "case": "media",
+        "result": "PASS",
+        "exit_code": 1
+      },
+      {
+        "case": "lock",
+        "result": "PASS",
+        "exit_code": 75
+      },
+      {
+        "case": "remote",
+        "result": "PASS",
+        "exit_code": 1
+      }
+    ]
+  },
+  "final_review_fixes": [
+    "renewal provider identity in cache; cache v8",
+    "SQL exact amount matching without 1000-quote truncation; currency ambiguity fails closed",
+    "Gunicorn access logs omit private request URLs",
+    "backup lock contention exits 75"
+  ]
+}

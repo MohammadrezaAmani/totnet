@@ -9,10 +9,11 @@ import uuid
 from aiogram import types
 from asgiref.sync import sync_to_async
 from django.db.models import Sum
+from apps.orders.services import confirmed_reward_discounts, available_purchase_credit
 
-from apps.orders.services import confirmed_reward_discounts
 from apps.referrals.models import (
     RewardAccount,
+    RewardPointLedger,
 )
 from apps.referrals.selectors import referral_level_progress
 from apps.referrals.services import (
@@ -22,6 +23,7 @@ from apps.referrals.services import (
     redeem_reward_service,
     refresh_user_achievements,
 )
+
 from utils.display_numbers import format_point_count
 
 from .base import BaseHandler
@@ -62,17 +64,25 @@ class RewardsHandler(BaseHandler):
             is_cashed_out=True,
         ).aaggregate(total=Sum("cash_value"))
 
+        current_cash = await sync_to_async(available_purchase_credit)(
+            user_id=user.pk,brand_id=self.brand.pk,currency=self.brand.currency)
+        from apps.orders.models import Wallet
+        wallet_cash = await Wallet.objects.filter(user_id=user.pk,brand_id=self.brand.pk,
+            currency=self.brand.currency).values_list('balance',flat=True).afirst() or 0
         pills_needed = 3 - (int(box_points) % 3)
         text = f"""
-🏅 <b>مدرک پزشکی و امتیازات</b>
+🔬 <b>مدرک پزشک و امتیازات</b>
 
 📦 <b>جعبه قرص‌ها</b>
+💊 قرص‌های موجود در جعبه فعلی: {int(box_points)}
 • تعداد قرص لازم برای نقد شدن کامل امتیاز: {pills_needed}
-• امتیاز نقد: {self.format_price(completed_normal_points["total"] or 0, self.brand.currency)}
+💰 امتیاز نقد فعلی (کیف پول): {self.format_price(wallet_cash, self.brand.currency)}
+قابل‌استفاده در خرید: {self.format_price(current_cash, self.brand.currency)}
+• جمع ارزش قرص‌های نقدشده: {self.format_price(completed_normal_points["total"] or 0, self.brand.currency)}
 
 جمع ارزش هر ۳ قرص = یک امتیاز نقدی
 
-🩺 <b>مدرک پزشکی:</b> {level_name}
+🔬 <b>مدرک پزشک:</b> {level_name}
 با فعالیت بیشتر در این سیستم اعتبار و جایگاه شما در این جامعه پزشکی ارتقا می‌یابد و از مزایای بیشتری بهره‌مند خواهید شد.
 
 🧾 <b>جمع کل تخفیفات نقدی خرج‌شده:</b> {self.format_price(spent_discounts, self.brand.currency)}
@@ -96,9 +106,7 @@ class RewardsHandler(BaseHandler):
             )
         except Exception as exc:
             logger.warning("Could not edit rewards message: %s", exc)
-            await self.send_message_with_keyboard(
-                callback.message.chat.id, text, keyboard
-            )
+            await self.send_message_with_keyboard(callback.message.chat.id, text, keyboard)
         await callback.answer()
 
     async def redeem_reward(self, callback: types.CallbackQuery, request_key: str):
@@ -110,14 +118,7 @@ class RewardsHandler(BaseHandler):
                 user_id=user.pk, brand_id=self.brand.pk, request_key=key
             )
         except (ValueError, RewardRedemptionError) as exc:
-            await callback.answer(
-                (
-                    str(exc)
-                    if isinstance(exc, RewardRedemptionError)
-                    else "درخواست نامعتبر است."
-                ),
-                show_alert=True,
-            )
+            await callback.answer(str(exc) if isinstance(exc, RewardRedemptionError) else "درخواست نامعتبر است.", show_alert=True)
             return
         except Exception as exc:
             logger.error("Reward redemption failed (%s)", type(exc).__name__)
@@ -129,12 +130,7 @@ class RewardsHandler(BaseHandler):
             callback.message.chat.id,
             callback.message.message_id,
             "✅ جایزه ثبت شد و اشتراک در صف فعال‌سازی قرار گرفت. وضعیت را از بخش «اشتراک‌های من» ببینید.",
-            self.create_keyboard(
-                [
-                    [{"text": "📱 اشتراک‌های من", "callback_data": "my_subscriptions"}],
-                    [{"text": "🎁 امتیازها", "callback_data": "rewards"}],
-                ]
-            ),
+            self.create_keyboard([[{"text": "📱 اشتراک‌های من", "callback_data": "my_subscriptions"}], [{"text": "🎁 امتیازها", "callback_data": "rewards"}]]),
         )
 
     async def show_achievements(
@@ -167,18 +163,13 @@ class RewardsHandler(BaseHandler):
             for item in visible:
                 achievement = item.achievement
                 requirements = achievement.requirements or {}
-                target = (
-                    "، ".join(
-                        f"{requirement_labels.get(key, key)}: {value}"
-                        for key, value in requirements.items()
-                    )
-                    or "بدون شرط تعریف‌شده"
-                )
+                target = "، ".join(
+                    f"{requirement_labels.get(key, key)}: {value}"
+                    for key, value in requirements.items()
+                ) or "بدون شرط تعریف‌شده"
                 reward = []
                 if achievement.reward_points:
-                    reward.append(
-                        f"{format_point_count(achievement.reward_points)} امتیاز"
-                    )
+                    reward.append(f"{format_point_count(achievement.reward_points)} امتیاز")
                 if achievement.reward_amount:
                     reward.append(
                         f"{format_point_count(achievement.reward_amount)} {self.brand.currency} کیف پول"
@@ -187,45 +178,22 @@ class RewardsHandler(BaseHandler):
                 if item.is_completed and not item.reward_claimed and reward:
                     status = "✅ تکمیل شده"
                     rows.append(
-                        [
-                            {
-                                "text": f"🎁 دریافت {achievement.name}",
-                                "callback_data": f"claim_achievement_{achievement.pk}",
-                            }
-                        ]
+                        [{"text": f"🎁 دریافت {achievement.name}", "callback_data": f"claim_achievement_{achievement.pk}"}]
                     )
                 elif item.is_completed:
                     status = "✅ دریافت شده" if item.reward_claimed else "✅ تکمیل شده"
                 else:
                     status = f"📈 پیشرفت {format_point_count(item.progress)}%"
-                claim_text = (
-                    f"؛ دفعات دریافت {item.claim_count}"
-                    if achievement.is_repeatable and item.claim_count
-                    else ""
-                )
+                claim_text = f"؛ دفعات دریافت {item.claim_count}" if achievement.is_repeatable and item.claim_count else ""
                 lines.append(
                     f"\n<b>{achievement.name}</b> — {status}{claim_text}\n"
                     f"شرط: {target}\nپاداش: {reward_text}"
                 )
             text = "\n".join(lines)
             if page > 1:
-                rows.append(
-                    [
-                        {
-                            "text": "⬅️ قبلی",
-                            "callback_data": f"achievements_page_{page - 1}",
-                        }
-                    ]
-                )
+                rows.append([{"text": "⬅️ قبلی", "callback_data": f"achievements_page_{page - 1}"}])
             if page < total_pages:
-                rows.append(
-                    [
-                        {
-                            "text": "بعدی ➡️",
-                            "callback_data": f"achievements_page_{page + 1}",
-                        }
-                    ]
-                )
+                rows.append([{"text": "بعدی ➡️", "callback_data": f"achievements_page_{page + 1}"}])
             rows.append([{"text": "🎁 امتیازها", "callback_data": "rewards"}])
             text = f"{text}\n\nصفحه {page} از {total_pages}"
         keyboard = self.create_keyboard(rows)
@@ -240,9 +208,7 @@ class RewardsHandler(BaseHandler):
         if answer_callback:
             await callback.answer()
 
-    async def claim_achievement(
-        self, callback: types.CallbackQuery, achievement_id: int
-    ):
+    async def claim_achievement(self, callback: types.CallbackQuery, achievement_id: int):
         """Claim a completed achievement once, with a database idempotency lock."""
         user, _ = await self.get_or_create_user(callback.from_user)
         try:
@@ -252,9 +218,7 @@ class RewardsHandler(BaseHandler):
                 achievement_id=achievement_id,
             )
         except AchievementClaimError:
-            await callback.answer(
-                "این پاداش آمادهٔ دریافت نیست یا قبلاً دریافت شده است.", show_alert=True
-            )
+            await callback.answer("این پاداش آمادهٔ دریافت نیست یا قبلاً دریافت شده است.", show_alert=True)
             return
         except Exception as exc:
             logger.error("Achievement claim failed (%s)", type(exc).__name__)
@@ -287,24 +251,16 @@ class RewardsHandler(BaseHandler):
             )
         except Exception as exc:
             logger.warning("Could not edit reward help message: %s", exc)
-            await self.send_message_with_keyboard(
-                callback.message.chat.id, text, keyboard
-            )
+            await self.send_message_with_keyboard(callback.message.chat.id, text, keyboard)
         await callback.answer()
 
     async def show_leaderboard(self, callback: types.CallbackQuery):
         """Show top users leaderboard"""
         user, _ = await self.get_or_create_user(callback.from_user)
-        account = await RewardAccount.objects.filter(
-            user=user, brand=self.brand
-        ).afirst()
+        account = await RewardAccount.objects.filter(user=user, brand=self.brand).afirst()
         user_points = account.lifetime_points if account else 0
         top_accounts = []
-        async for item in (
-            RewardAccount.objects.filter(brand=self.brand)
-            .select_related("user")
-            .order_by("-lifetime_points", "created_at")[:10]
-        ):
+        async for item in RewardAccount.objects.filter(brand=self.brand).select_related("user").order_by("-lifetime_points", "created_at")[:10]:
             top_accounts.append(item)
 
         text = """
@@ -315,13 +271,10 @@ class RewardsHandler(BaseHandler):
 
         for top_account in top_accounts:
             is_you = " (شما)" if top_account.user_id == user.id else ""
-            rank = (
-                await RewardAccount.objects.filter(
-                    brand=self.brand,
-                    lifetime_points__gt=top_account.lifetime_points,
-                ).acount()
-                + 1
-            )
+            rank = await RewardAccount.objects.filter(
+                brand=self.brand,
+                lifetime_points__gt=top_account.lifetime_points,
+            ).acount() + 1
             rank_medal = {1: "🥇", 2: "🥈", 3: "🥉"}.get(rank, f"{rank}️⃣")
             text += f"\n{rank_medal} {top_account.user.username}{is_you}\n"
             text += f"   📊 {format_point_count(top_account.lifetime_points)} امتیاز\n"

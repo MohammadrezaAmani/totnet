@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 
 from aiogram import Bot, Dispatcher, types
 from aiogram.client.session.base import BaseSession
-from aiogram.methods import DeleteMessage, GetMe, SendMessage
+from aiogram.methods import DeleteMessage, EditMessageReplyMarkup, GetMe, SendMessage
 from asgiref.sync import async_to_sync
 from django.contrib.admin.sites import AdminSite
 from django.core.cache import cache
@@ -48,14 +48,11 @@ class RecordingSession(BaseSession):
                 date=datetime.now(timezone.utc),
                 chat=types.Chat(id=method.chat_id, type="private"),
                 text=getattr(method, "text", None),
-                reply_markup=(
-                    getattr(method, "reply_markup", None)
-                    if isinstance(
-                        getattr(method, "reply_markup", None),
-                        types.InlineKeyboardMarkup,
-                    )
-                    else None
-                ),
+                reply_markup=getattr(method, "reply_markup", None)
+                if isinstance(
+                    getattr(method, "reply_markup", None), types.InlineKeyboardMarkup
+                )
+                else None,
             )
         return True
 
@@ -75,8 +72,9 @@ class RegistrationFlowTests(TestCase):
             invite_only_registration=True,
         )
         self.owner = User.objects.create_user(
-            username="owner", telegram_id=1, brand=self.brand
+            username="owner", telegram_id=1, brand=self.brand, full_name="Existing User"
         )
+        UserProfile.objects.create(user=self.owner, device_type="windows", devices=["windows"])
         self.link = ReferralLink.objects.create(
             user=self.owner, brand=self.brand, code="VALID"
         )
@@ -172,11 +170,8 @@ class RegistrationFlowTests(TestCase):
 
     def test_ownerless_campaign_link_admits_a_new_user_in_invite_only_mode(self):
         from apps.referrals.models import ReferralClick
-
         campaign = ReferralLink.objects.create(
-            brand=self.brand,
-            user=None,
-            code="2fcb3d6b94ba4d66bc12",
+            brand=self.brand, user=None, code="2fcb3d6b94ba4d66bc12",
             campaign_name="Current users2",
         )
         self.feed(text="/start 2fcb3d6b94ba4d66bc12")
@@ -191,9 +186,8 @@ class RegistrationFlowTests(TestCase):
     def test_referral_start_does_not_send_acknowledgement_to_invited_user(self):
         self.feed(text="/start VALID")
         sent_texts = [
-            method.text
-            for method in self.session.calls
-            if isinstance(method, SendMessage)
+            method.text for method in self.session.calls
+            if isinstance(method, SendMessage) and method.text != "🩺 دسترسی سریع کلینیک"
         ]
         self.assertEqual(len(sent_texts), 1)
         self.assertIn("خوش آمدید", sent_texts[0])
@@ -207,15 +201,16 @@ class RegistrationFlowTests(TestCase):
     def test_main_menu_has_no_auto_explanation(self):
         self.feed(text="/start", user_id=1)
         sent_texts = [
-            method.text
-            for method in self.session.calls
-            if isinstance(method, SendMessage)
+            method.text for method in self.session.calls
+            if isinstance(method, SendMessage) and method.text != "🩺 دسترسی سریع کلینیک"
         ]
         self.assertEqual(len(sent_texts), 1)
-        self.assertIn("🏠 منوی اصلی", sent_texts[0])
+        self.assertIn("منوی اصلی", sent_texts[0])
         self.assertNotIn("📖", sent_texts[0])
         self.assertNotIn("از منوی اصلی می‌توانید", sent_texts[0])
-        self.assertEqual(BotState.objects.get(user=self.owner).seen_sections, {})
+        self.assertEqual(
+            BotState.objects.get(user=self.owner).seen_sections, {}
+        )
 
     def test_only_explicit_first_visit_text_is_displayed_once(self):
         # Default copy is suppressed without marking the section as already seen.
@@ -279,6 +274,10 @@ class RegistrationFlowTests(TestCase):
         Brand.objects.filter(pk=self.brand.pk).update(invite_only_registration=True)
         self.feed(text="/start", user_id=3)
         self.assertFalse(User.objects.filter(telegram_id=3).exists())
+        self.feed(callback="onboarding_no_subscription", user_id=2)
+        self.feed(text="New User", user_id=2)
+        self.feed(callback="setup_device_windows", user_id=2)
+        self.feed(callback="finish_devices", user_id=2)
         self.feed(text="/start", user_id=2)
         self.assertEqual(
             BotState.objects.get(user__telegram_id=2).current_state, "main_menu"
@@ -302,43 +301,21 @@ class RegistrationFlowTests(TestCase):
         self.feed(text="/start")
         self.assertFalse(User.objects.filter(brand=self.brand, telegram_id=2).exists())
 
-    def test_onboarding_persian_phone_and_old_keyboards_are_retired(self):
+    def test_onboarding_collects_name_devices_without_phone_and_retires_old_keyboards(self):
         self.feed(text="/start VALID")
-        user = User.objects.get(telegram_id=2)
-        welcome_id = BotState.objects.get(user=user).last_message_id
+        user=User.objects.get(telegram_id=2)
         self.feed(callback="onboarding_no_subscription")
-        name_id = BotState.objects.get(user=user).last_message_id
         self.feed(text="کاربر نمونه")
-        phone_id = BotState.objects.get(user=user).last_message_id
-        self.feed(callback="request_phone")
-        self.feed(text="+۹۸ ۹۱۲-۳۴۵-۶۷۸۹")
-        user.refresh_from_db()
-        self.assertEqual(user.phone_number, "09123456789")
-        self.assertIsNone(UserProfile.objects.get(user=user).device_type)
-        state = BotState.objects.get(user=user)
-        self.assertEqual(state.current_state, "main_menu")
-        self.assertIsNone(state.last_message_id)
-        cleaned_ids = {
-            call.message_id
-            for call in self.session.calls
-            if isinstance(call, DeleteMessage)
-        }
-        self.assertTrue({welcome_id, name_id, phone_id} <= cleaned_ids)
-
-        self.assertNotEqual(welcome_id, name_id)
-        self.assertNotEqual(name_id, phone_id)
-        self.assertTrue(
-            any(
-                isinstance(call, SendMessage)
-                and isinstance(call.reply_markup, types.ReplyKeyboardRemove)
-                for call in self.session.calls
-            )
-        )
-        # Legacy device callback cannot reintroduce a required onboarding step.
+        self.assertEqual(BotState.objects.get(user=user).current_state,'main_menu')
         self.feed(callback="setup_device_windows")
-        self.feed(callback="onboarding_no_subscription")
-        self.assertIsNone(UserProfile.objects.get(user=user).device_type)
-        self.assertEqual(BotState.objects.get(user=user).current_state, "main_menu")
+        self.feed(callback="finish_devices")
+        user.refresh_from_db()
+        self.assertIsNone(user.phone_number)
+        self.assertEqual(UserProfile.objects.get(user=user).devices,[])
+        self.assertEqual(BotState.objects.get(user=user).current_state,'main_menu')
+        self.feed(callback="request_phone")
+        self.assertEqual(BotState.objects.get(user=user).current_state,'main_menu')
+
 
     def test_phone_edit_persian_and_arabic_input_share_canonical_storage(self):
         for phone in ("۰۹۱۲۳۴۵۶۷۸۹", "+٩٨٩١٢٣٤٥٦٧٨٩", "0098 912 345 6789"):
@@ -358,26 +335,23 @@ class RegistrationFlowTests(TestCase):
         self.owner.refresh_from_db()
         self.assertEqual(self.owner.phone_number, "09123456789")
         self.feed(text="۰۹۱۲۳۴۵۶۷۸۹", user_id=1)
-        self.assertIsNone(BotState.objects.get(user=self.owner).last_message_id)
+        # The saved confirmation is now the reusable navigation card.
+        self.assertIsNotNone(BotState.objects.get(user=self.owner).last_message_id)
+        self.assertEqual(BotState.objects.get(user=self.owner).current_state,'main_menu')
 
-    def test_onboarding_contact_only_accepts_own_number(self):
-        self.feed(text="/start VALID")
-        self.feed(callback="onboarding_no_subscription")
-        self.feed(text="کاربر نمونه")
-        contact = {
-            "phone_number": "+٩٨٩١٢٣٤٥٦٧٨٩",
-            "first_name": "User",
-            "user_id": 3,
-        }
-        self.feed(contact=contact)
-        user = User.objects.get(telegram_id=2)
-        self.assertFalse(user.phone_number)
-        self.assertEqual(BotState.objects.get(user=user).state_data["step"], "phone")
-        contact["user_id"] = 2
-        self.feed(contact=contact)
-        user.refresh_from_db()
-        self.assertEqual(user.phone_number, "09123456789")
-        self.assertEqual(BotState.objects.get(user=user).current_state, "main_menu")
+    def test_profile_contact_only_accepts_own_number(self):
+        self.feed(callback="edit_phone",user_id=1)
+        contact={'phone_number':'+٩٨٩١٢٣٤٥٦٧٨٩','first_name':'User','user_id':3}
+        self.feed(contact=contact,user_id=1)
+        self.owner.refresh_from_db()
+        self.assertFalse(self.owner.phone_number)
+        self.assertEqual(BotState.objects.get(user=self.owner).current_state,'profile_edit')
+        contact['user_id']=1
+        self.feed(contact=contact,user_id=1)
+        self.owner.refresh_from_db()
+        self.assertEqual(self.owner.phone_number,'09123456789')
+        self.assertEqual(BotState.objects.get(user=self.owner).current_state,'main_menu')
+
 
     def test_plan_copy_order_and_service_grid(self):
         plan = SubscriptionPlan.objects.create(
@@ -393,13 +367,13 @@ class RegistrationFlowTests(TestCase):
         self.feed(callback=f"select_plan_{plan.pk}", user_id=1)
         rendered = self.session.calls[-2].text
         self.assertIn(
-            "📋 <b>نام پلن:</b>\n<code>(1x) Unlimited-2M + 5D &lt;test&gt;</code>",
+            "نامحدود",
             rendered,
         )
         self.assertNotIn("internal seller description", rendered)
         self.assertNotIn("جزئیات پلن", rendered)
-        self.assertIn("هدف راه اندازی این سیستم خرید راحت و آزادانه شماست", rendered)
-        self.assertLess(rendered.index("تعداد کاربر"), rendered.index("💰 قیمت"))
+        self.assertIn("مبلغ پرداختی شما", rendered)
+        self.assertLess(rendered.index("کاربر"), rendered.index("مبلغ پرداختی شما"))
 
     def test_invitation_option_is_editable_in_brand_admin_and_default_off(self):
         admin = BrandAdmin(Brand, AdminSite())

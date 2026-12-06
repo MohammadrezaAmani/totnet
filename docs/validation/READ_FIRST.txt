@@ -1,0 +1,1 @@
+نتیجهٔ جاری: service-representatives-verification-summary.json و service-representatives-postgres-full.log.txt. سایر مدارک سابقهٔ نسخه‌های قبلی‌اند.

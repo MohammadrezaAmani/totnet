@@ -6,12 +6,11 @@ Enhanced with Hiddify integration
 from asgiref.sync import async_to_sync
 from django import forms
 from django.contrib import admin, messages
+from apps.accounts.admin_delete import ForceDeleteAdminMixin
 from django.db import transaction
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.html import format_html
-
-from apps.accounts.admin_delete import ForceDeleteAdminMixin
 
 from .models import (
     HiddifyAdmin,
@@ -47,22 +46,12 @@ class VPNProviderAdminForm(forms.ModelForm):
             config = cleaned.get("configuration") or {}
             if not isinstance(config, dict):
                 self.add_error("configuration", "تنظیمات پنل باید یک شیء JSON باشد.")
-            elif config.get("connectix_used_traffic_unit") not in (
-                None,
-                "bytes",
-                "KB",
-                "MB",
-                "GB",
-                "KiB",
-                "MiB",
-                "GiB",
-            ):
+            elif config.get("connectix_used_traffic_unit") not in (None, "bytes", "KB", "MB", "GB", "KiB", "MiB", "GiB"):
                 self.add_error("configuration", "واحد مصرف Connectix معتبر نیست.")
         status = cleaned.get("status")
-        if (
-            status == VPNProvider.ProviderStatus.ACTIVE
-            and not capabilities_for(provider_type or "").provision
-        ):
+        if status == VPNProvider.ProviderStatus.ACTIVE and not capabilities_for(
+            provider_type or ""
+        ).provision:
             raise forms.ValidationError(
                 "This provider adapter has no implemented subscription provisioning capability."
             )
@@ -294,6 +283,7 @@ class VPNProviderAdmin(ForceDeleteAdminMixin, admin.ModelAdmin):
                 "classes": ("collapse",),
             },
         ),
+        ("نماینده پشتیبانی", {"fields": ("support_telegram_id",)}),
         ("Configuration", {"fields": ("configuration",), "classes": ("collapse",)}),
         ("Implemented Capabilities", {"fields": ("capability_summary",)}),
         (
@@ -323,10 +313,7 @@ class VPNProviderAdmin(ForceDeleteAdminMixin, admin.ModelAdmin):
 
     def save_model(self, request, obj, form, change):
         super().save_model(request, obj, form, change)
-        if (
-            obj.provider_type == VPNProvider.ProviderType.CONNECTIX
-            and obj.status == VPNProvider.ProviderStatus.ACTIVE
-        ):
+        if obj.provider_type == VPNProvider.ProviderType.CONNECTIX and obj.status == VPNProvider.ProviderStatus.ACTIVE:
             from .tasks import sync_connectix_plans
 
             transaction.on_commit(lambda: sync_connectix_plans.delay(obj.pk))
@@ -346,22 +333,19 @@ class VPNProviderAdmin(ForceDeleteAdminMixin, admin.ModelAdmin):
 
     def capability_summary(self, obj):
         caps = capabilities_for(obj.provider_type)
-        return (
-            ", ".join(
-                label
-                for field, label in (
-                    ("provision", "provision"),
-                    ("reconcile", "reconcile"),
-                    ("sync_status", "status sync"),
-                    ("sync_usage", "usage sync"),
-                    ("renew", "renew"),
-                    ("suspend", "suspend"),
-                    ("delete", "delete"),
-                )
-                if getattr(caps, field)
+        return ", ".join(
+            label
+            for field, label in (
+                ("provision", "provision"),
+                ("reconcile", "reconcile"),
+                ("sync_status", "status sync"),
+                ("sync_usage", "usage sync"),
+                ("renew", "renew"),
+                ("suspend", "suspend"),
+                ("delete", "delete"),
             )
-            or "No implemented subscription operations"
-        )
+            if getattr(caps, field)
+        ) or "No implemented subscription operations"
 
     capability_summary.short_description = "Implemented capabilities"
 

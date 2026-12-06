@@ -1,0 +1,69 @@
+diff --git a/app/build.gradle.kts b/app/build.gradle.kts
+index 2f510f7..f7fcfff 100644
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -9,8 +9,8 @@ android {
+         applicationId = "dev.messagerelay"
+         minSdk = 24
+         targetSdk = 35
+-        versionCode = 5
+-        versionName = "0.2.3-dev"
++        versionCode = 6
++        versionName = "0.2.4-maskan"
+     }
+     compileOptions {
+         sourceCompatibility = JavaVersion.VERSION_17
+diff --git a/app/src/main/java/dev/messagerelay/TransactionFilter.kt b/app/src/main/java/dev/messagerelay/TransactionFilter.kt
+index 4cf57b4..bb20a8f 100644
+--- a/app/src/main/java/dev/messagerelay/TransactionFilter.kt
++++ b/app/src/main/java/dev/messagerelay/TransactionFilter.kt
+@@ -2,6 +2,9 @@ package dev.messagerelay
+ 
+ /** Conservative, local classifier. Never modifies the original text. */
+ object TransactionFilter {
++    // Maskan's unit-less internet-transfer SMS; require sign, account, balance
++    // and its exact four-line shape. The receiving server decides credit/debit.
++    private val maskanInternet = Regex("انتقال\\s+اینترنت\\s*[:：]\\s*[+\\-]\\s*[0-9][0-9,٬]*\\s*\\nحساب\\s*[:：]\\s*[0-9]{5,30}\\s*\\nمانده\\s*[:：]\\s*[0-9][0-9,٬]*\\s*\\n[0-9]{4}-[0-9]{2}:[0-9]{2}\\s*")
+     private val secret = Regex("رمز|گذر[\\s‌]*واژه|احراز|کد|فعال[\\s‌]*سازی|ورود|تایید|تأیید|شناسه[\\s‌]*تایید|otp|passcode|password|verification|verify|security[\\s-]*code|one[\\s-]*time|login|sign[\\s-]*in|authentication|pin\\b|cvv|token", RegexOption.IGNORE_CASE)
+     private val event = Regex("(?im)(?:^|[\\s:：])(?:برداشت|واریز|خرید|دریافت وجه|انتقال وجه|بستانکار|بدهکار|پرداخت|debit|credit|purchase|withdrawal|deposit)(?:[\\s:：+\\-]|$)")
+     private val bank = Regex("بانک|bank|حساب|account|کارت|card|شبا|iban", RegexOption.IGNORE_CASE)
+@@ -18,6 +21,7 @@ object TransactionFilter {
+             else -> c
+         } }.joinToString("")
+         if (secret.containsMatchIn(text)) return false
++        if (maskanInternet.matches(text.trim())) return true
+         return event.containsMatchIn(text) && bank.containsMatchIn(text) &&
+             amount.containsMatchIn(text) && balance.containsMatchIn(text)
+     }
+diff --git a/app/src/test/java/dev/messagerelay/TransactionFilterTest.kt b/app/src/test/java/dev/messagerelay/TransactionFilterTest.kt
+index d0a65a1..90eab50 100644
+--- a/app/src/test/java/dev/messagerelay/TransactionFilterTest.kt
++++ b/app/src/test/java/dev/messagerelay/TransactionFilterTest.kt
+@@ -5,6 +5,11 @@ import org.junit.Test
+ class TransactionFilterTest {
+ @Test fun classification() {
+     val cases = listOf(
++        true to "انتقال اينترنت:\u200e+5,450,000\u200e\nحساب:1234567890123\nمانده:200,311,124\n0911-13:40",
++        true to "انتقال اینترنت:-۵٬۴۵۰٬۰۰۰\nحساب:۱۲۳۴۵۶۷۸۹۰۱۲۳\nمانده:۲۰۰٬۳۱۱٬۱۲۴\n0911-13:40",
++        false to "انتقال اینترنت:5,450,000\nحساب:1234567890123\nمانده:200,311,124\n0911-13:40",
++        false to "انتقال اینترنت:+5,450,000\nحساب:1234567890123\nمانده:200,311,124\n0911-13:40\nرمز:123456",
++        false to "انتقال اینترنت:+5,450,000\nمانده:200,311,124\n0911-13:40",
+         true to "بانک نمونه\nبرداشت: ۲۵۰٬۰۰۰ ریال\nحساب: ۱۲۳۴\nمانده: ۱٬۰۰۰٬۰۰۰",
+         true to "بانک نمونه\nواريز: ١٢٣٤\nمانده حساب: ٥٦٧٨",
+         true to "Example Bank\nDebit: 250\nAccount: 1234\nBalance: 1000",
+diff --git a/scripts/FilterSmoke.kt b/scripts/FilterSmoke.kt
+index 78defa5..d43f1a8 100644
+--- a/scripts/FilterSmoke.kt
++++ b/scripts/FilterSmoke.kt
+@@ -2,6 +2,11 @@ import dev.messagerelay.TransactionFilter
+ 
+ fun main() {
+     val cases = listOf(
++        true to "انتقال اينترنت:\u200e+5,450,000\u200e\nحساب:1234567890123\nمانده:200,311,124\n0911-13:40",
++        true to "انتقال اینترنت:-۵٬۴۵۰٬۰۰۰\nحساب:۱۲۳۴۵۶۷۸۹۰۱۲۳\nمانده:۲۰۰٬۳۱۱٬۱۲۴\n0911-13:40",
++        false to "انتقال اینترنت:5,450,000\nحساب:1234567890123\nمانده:200,311,124\n0911-13:40",
++        false to "انتقال اینترنت:+5,450,000\nحساب:1234567890123\nمانده:200,311,124\n0911-13:40\nرمز:123456",
++        false to "انتقال اینترنت:+5,450,000\nمانده:200,311,124\n0911-13:40",
+         true to "بانک نمونه\nبرداشت: ۲۵۰٬۰۰۰ ریال\nحساب: ۱۲۳۴\nمانده: ۱٬۰۰۰٬۰۰۰",
+         true to "بانک نمونه\nواريز: ١٢٣٤\nمانده حساب: ٥٦٧٨",
+         true to "Example Bank\nDebit: 250\nAccount: 1234\nBalance: 1000",

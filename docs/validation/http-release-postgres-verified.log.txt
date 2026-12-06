@@ -1,0 +1,472 @@
+Using existing test database for alias 'default'...
+
+....INFO Wallet 1140 updated. Balance=5
+WARNING Wallet transaction 978 deleted. Wallet restored.
+..........ERROR Mandatory channel join approval failed for brand=8716
+Traceback (most recent call last):
+  File "<SOURCE>\apps\bot\channel_join.py", line 41, in approve_required_channel_join
+    approved = await join_request.approve()
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\pro\Documents\Codex\2026-12-02\new-chat-2\work\python\cpython-3.14-windows-x86_64-none\Lib\unittest\mock.py", line 2333, in _execute_mock_call
+    raise effect
+RuntimeError: Telegram API failed
+........INFO Update id=1 is handled. Duration 169 ms by bot id=999
+.INFO Update id=1 is handled. Duration 57 ms by bot id=999
+INFO Update id=3 is handled. Duration 42 ms by bot id=999
+INFO Update id=6 is handled. Duration 20 ms by bot id=999
+INFO Update id=1 is handled. Duration 25 ms by bot id=999
+.INFO Update id=1 is handled. Duration 39 ms by bot id=999
+INFO Update id=3 is handled. Duration 23 ms by bot id=999
+INFO Update id=6 is handled. Duration 22 ms by bot id=999
+INFO Update id=8 is handled. Duration 17 ms by bot id=999
+.INFO Update id=1 is handled. Duration 48 ms by bot id=999
+.INFO Update id=1 is handled. Duration 57 ms by bot id=999
+.INFO Update id=1 is handled. Duration 77 ms by bot id=999
+.INFO Update id=1 is handled. Duration 49 ms by bot id=999
+INFO Update id=3 is handled. Duration 34 ms by bot id=999
+INFO Update id=5 is handled. Duration 46 ms by bot id=999
+INFO Update id=7 is handled. Duration 45 ms by bot id=999
+INFO Update id=9 is handled. Duration 56 ms by bot id=999
+INFO Update id=10 is handled. Duration 65 ms by bot id=999
+.INFO Update id=1 is handled. Duration 74 ms by bot id=999
+.INFO Update id=1 is handled. Duration 66 ms by bot id=999
+INFO Update id=3 is handled. Duration 62 ms by bot id=999
+INFO Update id=4 is handled. Duration 54 ms by bot id=999
+INFO Update id=5 is handled. Duration 40 ms by bot id=999
+INFO Update id=6 is handled. Duration 60 ms by bot id=999
+INFO Update id=7 is handled. Duration 56 ms by bot id=999
+INFO Update id=8 is handled. Duration 56 ms by bot id=999
+INFO Update id=9 is handled. Duration 30 ms by bot id=999
+INFO Update id=10 is handled. Duration 52 ms by bot id=999
+.INFO Update id=1 is handled. Duration 45 ms by bot id=999
+.INFO Update id=1 is handled. Duration 47 ms by bot id=999
+INFO Update id=3 is handled. Duration 57 ms by bot id=999
+INFO Update id=4 is handled. Duration 57 ms by bot id=999
+.INFO Update id=1 is handled. Duration 5 ms by bot id=999
+INFO Update id=2 is handled. Duration 4 ms by bot id=999
+INFO Update id=3 is handled. Duration 4 ms by bot id=999
+INFO Update id=4 is handled. Duration 4 ms by bot id=999
+.INFO Update id=1 is handled. Duration 59 ms by bot id=999
+INFO Update id=3 is handled. Duration 56 ms by bot id=999
+INFO Update id=6 is handled. Duration 58 ms by bot id=999
+.INFO Update id=1 is handled. Duration 71 ms by bot id=999
+INFO Update id=3 is handled. Duration 40 ms by bot id=999
+WARNING No hostname was supplied. Reverting to default 'localhost'
+INFO Update id=6 is handled. Duration 118 ms by bot id=999
+INFO Update id=11 is handled. Duration 51 ms by bot id=999
+INFO Update id=12 is handled. Duration 31 ms by bot id=999
+INFO Update id=14 is handled. Duration 39 ms by bot id=999
+INFO Update id=16 is handled. Duration 41 ms by bot id=999
+INFO Update id=18 is handled. Duration 51 ms by bot id=999
+..INFO Update id=1 is handled. Duration 49 ms by bot id=999
+INFO Update id=3 is handled. Duration 35 ms by bot id=999
+INFO Update id=5 is handled. Duration 28 ms by bot id=999
+INFO Update id=7 is handled. Duration 40 ms by bot id=999
+INFO Update id=9 is handled. Duration 39 ms by bot id=999
+INFO Update id=11 is handled. Duration 36 ms by bot id=999
+INFO Update id=13 is handled. Duration 35 ms by bot id=999
+.INFO Update id=1 is handled. Duration 27 ms by bot id=999
+INFO Update id=3 is handled. Duration 28 ms by bot id=999
+INFO Update id=5 is handled. Duration 54 ms by bot id=999
+INFO Update id=7 is handled. Duration 48 ms by bot id=999
+INFO Update id=9 is handled. Duration 45 ms by bot id=999
+INFO Update id=11 is handled. Duration 42 ms by bot id=999
+INFO Update id=13 is handled. Duration 48 ms by bot id=999
+INFO Update id=15 is handled. Duration 38 ms by bot id=999
+INFO Update id=17 is handled. Duration 30 ms by bot id=999
+INFO Update id=19 is handled. Duration 44 ms by bot id=999
+.INFO Update id=1 is handled. Duration 25 ms by bot id=999
+INFO Update id=3 is handled. Duration 27 ms by bot id=999
+INFO Update id=5 is handled. Duration 34 ms by bot id=999
+INFO Update id=7 is handled. Duration 35 ms by bot id=999
+INFO Update id=9 is handled. Duration 28 ms by bot id=999
+INFO Update id=11 is handled. Duration 35 ms by bot id=999
+INFO Update id=13 is handled. Duration 51 ms by bot id=999
+INFO Update id=15 is handled. Duration 74 ms by bot id=999
+.INFO Update id=1 is handled. Duration 36 ms by bot id=999
+INFO Update id=3 is handled. Duration 44 ms by bot id=999
+INFO Update id=5 is handled. Duration 34 ms by bot id=999
+INFO Update id=7 is handled. Duration 52 ms by bot id=999
+INFO Update id=9 is handled. Duration 44 ms by bot id=999
+INFO Update id=11 is handled. Duration 47 ms by bot id=999
+.INFO Update id=1 is handled. Duration 25 ms by bot id=999
+INFO Update id=3 is handled. Duration 30 ms by bot id=999
+INFO Update id=5 is handled. Duration 32 ms by bot id=999
+INFO Update id=7 is handled. Duration 41 ms by bot id=999
+INFO Update id=9 is handled. Duration 42 ms by bot id=999
+INFO Update id=11 is handled. Duration 34 ms by bot id=999
+INFO Update id=13 is handled. Duration 39 ms by bot id=999
+INFO Update id=15 is handled. Duration 40 ms by bot id=999
+.INFO Update id=1 is handled. Duration 29 ms by bot id=999
+INFO Update id=3 is handled. Duration 28 ms by bot id=999
+INFO Update id=5 is handled. Duration 40 ms by bot id=999
+INFO Update id=7 is handled. Duration 42 ms by bot id=999
+INFO Update id=9 is handled. Duration 39 ms by bot id=999
+..INFO Update id=1 is handled. Duration 34 ms by bot id=999
+INFO Update id=3 is handled. Duration 35 ms by bot id=999
+INFO Update id=5 is handled. Duration 38 ms by bot id=999
+INFO Update id=7 is handled. Duration 58 ms by bot id=999
+INFO Update id=9 is handled. Duration 56 ms by bot id=999
+INFO Update id=11 is handled. Duration 29 ms by bot id=999
+INFO Update id=13 is handled. Duration 29 ms by bot id=999
+INFO Update id=15 is handled. Duration 21 ms by bot id=999
+INFO Update id=17 is handled. Duration 23 ms by bot id=999
+.INFO Update id=1 is handled. Duration 29 ms by bot id=999
+INFO Update id=3 is handled. Duration 33 ms by bot id=999
+INFO Update id=5 is handled. Duration 40 ms by bot id=999
+INFO Update id=7 is handled. Duration 28 ms by bot id=999
+INFO Update id=9 is handled. Duration 30 ms by bot id=999
+INFO Update id=11 is handled. Duration 38 ms by bot id=999
+INFO Update id=13 is handled. Duration 32 ms by bot id=999
+INFO Update id=15 is handled. Duration 34 ms by bot id=999
+INFO Update id=17 is handled. Duration 29 ms by bot id=999
+INFO Update id=19 is handled. Duration 31 ms by bot id=999
+INFO Update id=21 is handled. Duration 32 ms by bot id=999
+INFO Update id=23 is handled. Duration 33 ms by bot id=999
+INFO Update id=25 is handled. Duration 31 ms by bot id=999
+INFO Update id=27 is handled. Duration 34 ms by bot id=999
+INFO Update id=29 is handled. Duration 37 ms by bot id=999
+INFO Update id=31 is handled. Duration 38 ms by bot id=999
+INFO Update id=33 is handled. Duration 46 ms by bot id=999
+INFO Update id=35 is handled. Duration 42 ms by bot id=999
+INFO Update id=37 is handled. Duration 39 ms by bot id=999
+INFO Update id=39 is handled. Duration 38 ms by bot id=999
+.INFO Update id=1 is handled. Duration 33 ms by bot id=999
+INFO Update id=3 is handled. Duration 27 ms by bot id=999
+INFO Update id=5 is handled. Duration 23 ms by bot id=999
+INFO Update id=7 is handled. Duration 28 ms by bot id=999
+INFO Update id=9 is handled. Duration 21 ms by bot id=999
+......INFO Update id=1 is handled. Duration 122 ms by bot id=999
+INFO Update id=3 is handled. Duration 41 ms by bot id=999
+INFO Update id=6 is handled. Duration 151 ms by bot id=999
+.INFO Update id=1 is handled. Duration 57 ms by bot id=999
+INFO Update id=3 is handled. Duration 33 ms by bot id=999
+.INFO Update id=1 is handled. Duration 26 ms by bot id=999
+INFO Update id=3 is handled. Duration 24 ms by bot id=999
+INFO Update id=5 is handled. Duration 29 ms by bot id=999
+INFO Update id=7 is handled. Duration 35 ms by bot id=999
+INFO Update id=9 is handled. Duration 36 ms by bot id=999
+INFO Update id=11 is handled. Duration 37 ms by bot id=999
+.INFO Update id=1 is handled. Duration 30 ms by bot id=999
+INFO Update id=3 is handled. Duration 30 ms by bot id=999
+INFO Update id=5 is handled. Duration 38 ms by bot id=999
+INFO Update id=7 is handled. Duration 37 ms by bot id=999
+INFO Update id=9 is handled. Duration 27 ms by bot id=999
+INFO Update id=10 is handled. Duration 32 ms by bot id=999
+.INFO Update id=1 is handled. Duration 25 ms by bot id=999
+INFO Update id=3 is handled. Duration 25 ms by bot id=999
+INFO Update id=5 is handled. Duration 49 ms by bot id=999
+INFO Update id=7 is handled. Duration 44 ms by bot id=999
+INFO Update id=9 is handled. Duration 45 ms by bot id=999
+INFO Update id=11 is handled. Duration 42 ms by bot id=999
+INFO Update id=13 is handled. Duration 46 ms by bot id=999
+INFO Update id=15 is handled. Duration 42 ms by bot id=999
+INFO Update id=17 is handled. Duration 31 ms by bot id=999
+INFO Update id=18 is handled. Duration 40 ms by bot id=999
+INFO Update id=20 is handled. Duration 57 ms by bot id=999
+................INFO Update id=1 is handled. Duration 189 ms by bot id=999
+INFO Update id=3 is handled. Duration 65 ms by bot id=999
+INFO Update id=5 is handled. Duration 6 ms by bot id=999
+INFO Update id=6 is handled. Duration 53 ms by bot id=999
+INFO Update id=9 is handled. Duration 66 ms by bot id=999
+INFO Update id=14 is handled. Duration 19 ms by bot id=999
+INFO Update id=15 is handled. Duration 18 ms by bot id=999
+INFO Update id=16 is handled. Duration 44 ms by bot id=999
+.INFO Update id=1 is handled. Duration 6 ms by bot id=999
+INFO Update id=2 is handled. Duration 7 ms by bot id=999
+INFO Update id=3 is handled. Duration 4 ms by bot id=999
+..INFO Update id=1 is handled. Duration 65 ms by bot id=999
+.INFO Update id=1 is handled. Duration 4 ms by bot id=999
+INFO Update id=2 is handled. Duration 11 ms by bot id=999
+INFO Update id=3 is handled. Duration 4 ms by bot id=999
+INFO Update id=4 is handled. Duration 4 ms by bot id=999
+INFO Update id=5 is handled. Duration 6 ms by bot id=999
+INFO Update id=6 is handled. Duration 3 ms by bot id=999
+INFO Update id=7 is handled. Duration 5 ms by bot id=999
+.INFO Update id=1 is handled. Duration 66 ms by bot id=999
+INFO Update id=3 is handled. Duration 35 ms by bot id=999
+INFO Update id=6 is handled. Duration 69 ms by bot id=999
+INFO Update id=11 is handled. Duration 22 ms by bot id=999
+INFO Update id=12 is handled. Duration 22 ms by bot id=999
+INFO Update id=13 is handled. Duration 18 ms by bot id=999
+..INFO Update id=1 is handled. Duration 4 ms by bot id=999
+.INFO Update id=1 is handled. Duration 64 ms by bot id=999
+.INFO Update id=1 is handled. Duration 35 ms by bot id=999
+INFO Update id=3 is handled. Duration 29 ms by bot id=999
+INFO Update id=5 is handled. Duration 30 ms by bot id=999
+INFO Update id=7 is handled. Duration 32 ms by bot id=999
+INFO Update id=9 is handled. Duration 30 ms by bot id=999
+INFO Update id=11 is handled. Duration 30 ms by bot id=999
+INFO Update id=13 is handled. Duration 30 ms by bot id=999
+INFO Update id=15 is handled. Duration 16 ms by bot id=999
+INFO Update id=17 is handled. Duration 32 ms by bot id=999
+.INFO Update id=1 is handled. Duration 26 ms by bot id=999
+INFO Update id=3 is handled. Duration 29 ms by bot id=999
+.INFO Update id=1 is handled. Duration 34 ms by bot id=999
+INFO Update id=3 is handled. Duration 9 ms by bot id=999
+INFO Update id=4 is handled. Duration 26 ms by bot id=999
+.INFO Update id=1 is handled. Duration 58 ms by bot id=999
+.INFO Update id=1 is handled. Duration 69 ms by bot id=999
+INFO Update id=5 is handled. Duration 36 ms by bot id=999
+...........................................................................INFO Update id=1 is handled. Duration 90 ms by bot id=999
+INFO Update id=3 is handled. Duration 32 ms by bot id=999
+INFO Update id=5 is handled. Duration 38 ms by bot id=999
+INFO Update id=7 is handled. Duration 54 ms by bot id=999
+..INFO Update id=1 is handled. Duration 63 ms by bot id=999
+INFO Update id=3 is handled. Duration 33 ms by bot id=999
+INFO Update id=5 is handled. Duration 42 ms by bot id=999
+INFO Update id=7 is handled. Duration 41 ms by bot id=999
+INFO Update id=9 is handled. Duration 41 ms by bot id=999
+INFO Update id=11 is handled. Duration 35 ms by bot id=999
+INFO Update id=13 is handled. Duration 26 ms by bot id=999
+INFO Update id=14 is handled. Duration 44 ms by bot id=999
+INFO Update id=16 is handled. Duration 29 ms by bot id=999
+.INFO Update id=1 is handled. Duration 73 ms by bot id=999
+INFO Update id=3 is handled. Duration 48 ms by bot id=999
+INFO Update id=5 is handled. Duration 32 ms by bot id=999
+INFO Update id=6 is handled. Duration 30 ms by bot id=999
+.INFO Update id=1 is handled. Duration 47 ms by bot id=999
+INFO Update id=3 is handled. Duration 64 ms by bot id=999
+INFO Update id=5 is handled. Duration 37 ms by bot id=999
+.INFO HTTP Request: POST https://api.example.invalid/v1/seller/auth/login "HTTP/1.1 200 OK"
+INFO HTTP Request: GET https://api.example.invalid/v1/seller/seller-plans?forClientPage=false&is_archived=false "HTTP/1.1 200 OK"
+INFO HTTP Request: GET https://api.example.invalid/v1/seller/clients/meta-data "HTTP/1.1 200 OK"
+.INFO HTTP Request: POST https://api.example.invalid/v1/seller/auth/login "HTTP/1.1 200 OK"
+INFO HTTP Request: GET https://api.example.invalid/v1/seller/seller-plans?forClientPage=false&is_archived=false "HTTP/1.1 200 OK"
+INFO HTTP Request: GET https://api.example.invalid/v1/seller/clients/meta-data "HTTP/1.1 200 OK"
+INFO Sent payment receipt notification to 1 admin(s) for brand 8876, payment 3524
+INFO HTTP Request: POST https://api.example.invalid/v1/seller/auth/login "HTTP/1.1 200 OK"
+INFO HTTP Request: GET https://api.example.invalid/v1/seller/seller-data "HTTP/1.1 200 OK"
+INFO HTTP Request: POST https://api.example.invalid/v1/seller/clients/store "HTTP/1.1 200 OK"
+INFO HTTP Request: GET https://api.example.invalid/v1/seller/clients?page=1&is_export=false&recordPerPage=30&quickFiltersValue= "HTTP/1.1 200 OK"
+INFO Subscription 3369 is active
+..INFO HTTP Request: POST https://api.example.invalid/v1/seller/auth/login "HTTP/1.1 200 OK"
+INFO HTTP Request: GET https://api.example.invalid/v1/seller/seller-plans?forClientPage=false&is_archived=false "HTTP/1.1 200 OK"
+INFO HTTP Request: GET https://api.example.invalid/v1/seller/clients/meta-data "HTTP/1.1 200 OK"
+ERROR Connectix plan sync failed for provider 4235 (ConnectixUpstreamError)
+..INFO HTTP Request: POST https://api.example.invalid/v1/seller/auth/login "HTTP/1.1 200 OK"
+INFO HTTP Request: GET https://api.example.invalid/v1/seller/seller-plans?forClientPage=false&is_archived=false "HTTP/1.1 200 OK"
+INFO HTTP Request: GET https://api.example.invalid/v1/seller/clients/meta-data "HTTP/1.1 200 OK"
+INFO HTTP Request: POST https://api.example.invalid/v1/seller/auth/login "HTTP/1.1 200 OK"
+INFO HTTP Request: GET https://api.example.invalid/v1/seller/seller-plans?forClientPage=false&is_archived=false "HTTP/1.1 200 OK"
+INFO HTTP Request: GET https://api.example.invalid/v1/seller/clients/meta-data "HTTP/1.1 200 OK"
+INFO Wallet 1143 updated. Balance=2000.0000000000
+INFO HTTP Request: POST https://api.example.invalid/v1/seller/auth/login "HTTP/1.1 200 OK"
+INFO HTTP Request: GET https://api.example.invalid/v1/seller/seller-data "HTTP/1.1 200 OK"
+INFO HTTP Request: POST https://api.example.invalid/v1/seller/clients/store "HTTP/1.1 200 OK"
+INFO HTTP Request: GET https://api.example.invalid/v1/seller/clients?page=1&is_export=false&recordPerPage=30&quickFiltersValue= "HTTP/1.1 200 OK"
+INFO Subscription 3370 is active
+INFO Provisioning skipped for order 8060 in state completed
+.INFO HTTP Request: POST https://api.example.invalid/v1/seller/auth/login "HTTP/1.1 200 OK"
+INFO HTTP Request: GET https://api.example.invalid/v1/seller/seller-plans?forClientPage=false&is_archived=false "HTTP/1.1 200 OK"
+INFO HTTP Request: GET https://api.example.invalid/v1/seller/clients/meta-data "HTTP/1.1 200 OK"
+.INFO HTTP Request: POST https://api.example.invalid/v1/seller/auth/login "HTTP/1.1 200 OK"
+INFO HTTP Request: GET https://api.example.invalid/v1/seller/seller-plans?forClientPage=false&is_archived=false "HTTP/1.1 200 OK"
+INFO HTTP Request: GET https://api.example.invalid/v1/seller/clients/meta-data "HTTP/1.1 200 OK"
+.INFO HTTP Request: POST https://api.example.invalid/v1/seller/auth/login "HTTP/1.1 200 OK"
+INFO HTTP Request: GET https://api.example.invalid/v1/seller/seller-plans?forClientPage=false&is_archived=false "HTTP/1.1 200 OK"
+INFO HTTP Request: GET https://api.example.invalid/v1/seller/clients/meta-data "HTTP/1.1 200 OK"
+INFO HTTP Request: POST https://api.example.invalid/v1/seller/auth/login "HTTP/1.1 200 OK"
+INFO HTTP Request: GET https://api.example.invalid/v1/seller/seller-plans?forClientPage=false&is_archived=false "HTTP/1.1 200 OK"
+.INFO HTTP Request: POST https://api.example.invalid/v1/seller/auth/login "HTTP/1.1 200 OK"
+INFO HTTP Request: GET https://api.example.invalid/v1/seller/seller-plans?forClientPage=false&is_archived=false "HTTP/1.1 200 OK"
+INFO HTTP Request: GET https://api.example.invalid/v1/seller/clients/meta-data "HTTP/1.1 200 OK"
+INFO HTTP Request: POST https://api.example.invalid/v1/seller/auth/login "HTTP/1.1 200 OK"
+INFO HTTP Request: GET https://api.example.invalid/v1/seller/clients/meta-data "HTTP/1.1 200 OK"
+.INFO HTTP Request: POST https://api.example.invalid/v1/seller/auth/login "HTTP/1.1 200 OK"
+INFO HTTP Request: GET https://api.example.invalid/v1/seller/seller-plans?forClientPage=false&is_archived=false "HTTP/1.1 200 OK"
+INFO HTTP Request: POST https://api.example.invalid/v1/seller/auth/login "HTTP/1.1 200 OK"
+INFO HTTP Request: GET https://api.example.invalid/v1/seller/clients/meta-data "HTTP/1.1 200 OK"
+.INFO HTTP Request: POST https://api.example.invalid/v1/seller/auth/login "HTTP/1.1 200 OK"
+INFO HTTP Request: GET https://api.example.invalid/v1/seller/seller-plans?forClientPage=false&is_archived=false "HTTP/1.1 200 OK"
+INFO HTTP Request: GET https://api.example.invalid/v1/seller/clients/meta-data "HTTP/1.1 200 OK"
+INFO HTTP Request: POST https://api.example.invalid/v1/seller/auth/login "HTTP/1.1 200 OK"
+INFO HTTP Request: GET https://api.example.invalid/v1/seller/seller-plans?forClientPage=false&is_archived=false "HTTP/1.1 200 OK"
+INFO HTTP Request: GET https://api.example.invalid/v1/seller/clients/meta-data "HTTP/1.1 200 OK"
+.INFO HTTP Request: POST https://api.example.invalid/v1/seller/auth/login "HTTP/1.1 200 OK"
+INFO HTTP Request: GET https://api.example.invalid/v1/seller/seller-plans?forClientPage=false&is_archived=false "HTTP/1.1 200 OK"
+INFO HTTP Request: GET https://api.example.invalid/v1/seller/clients/meta-data "HTTP/1.1 200 OK"
+..............INFO Wallet 1147 updated. Balance=4800.0000000000
+..INFO Wallet 1149 updated. Balance=800.0000000000
+.INFO Wallet 1150 updated. Balance=800.0000000000
+.INFO Wallet 1151 updated. Balance=110
+INFO Wallet 1151 updated. Balance=100
+ERROR Payment 3536 confirmed for order 8080, but brand 8906 has no active provider
+..............WARNING Unauthorized: /payments/sms-relay/[REDACTED]/
+WARNING Method Not Allowed (GET): /payments/sms-relay/[REDACTED]/
+WARNING Bad Request: /payments/sms-relay/[REDACTED]/
+WARNING Bad Request: /payments/sms-relay/[REDACTED]/
+WARNING Bad Request: /payments/sms-relay/[REDACTED]/
+WARNING Bad Request: /payments/sms-relay/[REDACTED]/
+WARNING Content Too Large: /payments/sms-relay/[REDACTED]/
+..WARNING Unauthorized: /payments/sms-relay/[REDACTED]/
+.....WARNING Conflict: /payments/sms-relay/[REDACTED]/
+...WARNING Unauthorized: /payments/sms-relay/[REDACTED]/
+......INFO Wallet 1152 updated. Balance=18.0000000000
+....INFO Wallet 1156 updated. Balance=0E-10
+..INFO Wallet 1158 updated. Balance=20.0000000000
+.INFO Wallet 1159 updated. Balance=12.0000000000
+.INFO Wallet 1160 updated. Balance=19.0000000000
+.INFO Wallet 1161 updated. Balance=5.0000000000
+.ERROR Payment 3550 confirmed for order 9221, but brand 8946 has no active provider
+....................ERROR Could not delete referral join notification 1399
+Traceback (most recent call last):
+  File "<SOURCE>\apps\referrals\tasks.py", line 715, in delete_expired_referrer_join_messages
+    success = bool(async_to_sync(delete_telegram_message)())
+                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^
+  File "<ENV>\Lib\site-packages\asgiref\sync.py", line 325, in __call__
+    return call_result.result()
+           ~~~~~~~~~~~~~~~~~~^^
+  File "C:\Users\pro\Documents\Codex\2026-12-02\new-chat-2\work\python\cpython-3.14-windows-x86_64-none\Lib\concurrent\futures\_base.py", line 447, in result
+    return self.__get_result()
+           ~~~~~~~~~~~~~~~~~^^
+  File "C:\Users\pro\Documents\Codex\2026-12-02\new-chat-2\work\python\cpython-3.14-windows-x86_64-none\Lib\concurrent\futures\_base.py", line 396, in __get_result
+    raise self._exception
+  File "<ENV>\Lib\site-packages\asgiref\sync.py", line 365, in main_wrap
+    result = await awaitable
+             ^^^^^^^^^^^^^^^
+  File "<SOURCE>\apps\referrals\tasks.py", line 708, in delete_telegram_message
+    return await bot.delete_message(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+        chat_id=chat_id, message_id=message_id,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\Users\pro\Documents\Codex\2026-12-02\new-chat-2\work\python\cpython-3.14-windows-x86_64-none\Lib\unittest\mock.py", line 2333, in _execute_mock_call
+    raise effect
+RuntimeError: temporary
+.ERROR Payment 3552 confirmed for order 9230, but brand 8967 has no active provider
+.ERROR Payment 3553 confirmed for order 9231, but brand 8968 has no active provider
+.ERROR Payment 3554 confirmed for order 9232, but brand 8969 has no active provider
+ERROR Payment 3555 confirmed for order 9233, but brand 8969 has no active provider
+..ERROR Payment 3558 confirmed for order 9236, but brand 8972 has no active provider
+ERROR Payment 3559 confirmed for order 9237, but brand 8972 has no active provider
+ERROR Payment 3560 confirmed for order 9238, but brand 8972 has no active provider
+ERROR Payment 3561 confirmed for order 9239, but brand 8972 has no active provider
+.ERROR Payment 3563 confirmed for order 9241, but brand 8973 has no active provider
+ERROR Payment 3564 confirmed for order 9242, but brand 8973 has no active provider
+ERROR Payment 3565 confirmed for order 9243, but brand 8973 has no active provider
+.ERROR Payment 3566 confirmed for order 9244, but brand 8974 has no active provider
+ERROR Payment 3567 confirmed for order 9245, but brand 8974 has no active provider
+ERROR Payment 3568 confirmed for order 9246, but brand 8974 has no active provider
+.......ERROR Paid gift 9247 has no active VPN provider
+.ERROR Paid gift 9248 has no active VPN provider
+.ERROR Payment 3572 confirmed for order 9249, but brand 8983 has no active provider
+.ERROR Paid gift 9250 has no active VPN provider
+.ERROR Payment 3574 confirmed for order 9251, but brand 8985 has no active provider
+.ERROR Payment 3575 confirmed for order 9252, but brand 8986 has no active provider
+.ERROR Payment 3576 confirmed for order 9253, but brand 8987 has no active provider
+.ERROR Payment 3578 confirmed for order 9254, but brand 8988 has no active provider
+.ERROR Payment 3579 confirmed for order 9255, but brand 8989 has no active provider
+.ERROR Payment 3580 confirmed for order 9256, but brand 8990 has no active provider
+.ERROR Payment 3581 confirmed for order 9257, but brand 8991 has no active provider
+.ERROR Payment 3582 confirmed for order 9258, but brand 8992 has no active provider
+.ERROR Payment 3583 confirmed for order 9259, but brand 8993 has no active provider
+ERROR Payment 3584 confirmed for order 9260, but brand 8993 has no active provider
+ERROR Payment 3585 confirmed for order 9261, but brand 8993 has no active provider
+.ERROR Payment 3586 confirmed for order 9262, but brand 8994 has no active provider
+.INFO Wallet 1162 updated. Balance=2.5000000000
+...ERROR Payment 3588 confirmed for order 9263, but brand 8998 has no active provider
+INFO Wallet 1163 updated. Balance=150.0000000000
+.ERROR Payment 3590 confirmed for order 9264, but brand 8999 has no active provider
+INFO Wallet 1164 updated. Balance=150.0000000000
+INFO Wallet 1164 updated. Balance=162.0000000000
+.ERROR Payment 3592 confirmed for order 9265, but brand 9000 has no active provider
+INFO Wallet 1165 updated. Balance=150.0000000000
+.ERROR Payment 3594 confirmed for order 9266, but brand 9001 has no active provider
+..ERROR Payment 3597 confirmed for order 9267, but brand 9003 has no active provider
+INFO Wallet 1168 updated. Balance=150.0000000000
+.ERROR Payment 3599 confirmed for order 9268, but brand 9004 has no active provider
+INFO Wallet 1169 updated. Balance=150.0000000000
+.ERROR Payment 3601 confirmed for order 9269, but brand 9005 has no active provider
+INFO Wallet 1170 updated. Balance=150.0000000000
+.ERROR Payment 3603 confirmed for order 9270, but brand 9006 has no active provider
+INFO Wallet 1171 updated. Balance=150.0000000000
+.ERROR Payment 3605 confirmed for order 9271, but brand 9007 has no active provider
+ERROR Payment 3606 confirmed for order 9272, but brand 9007 has no active provider
+ERROR Payment 3607 confirmed for order 9273, but brand 9007 has no active provider
+ERROR Payment 3608 confirmed for order 9274, but brand 9007 has no active provider
+ERROR Payment 3609 confirmed for order 9275, but brand 9007 has no active provider
+INFO Wallet 1172 updated. Balance=150.0000000000
+INFO Wallet 1172 updated. Balance=162.0000000000
+INFO Wallet 1172 updated. Balance=174.0000000000
+.ERROR Payment 3611 confirmed for order 9276, but brand 9008 has no active provider
+.ERROR Payment 3613 confirmed for order 9277, but brand 9009 has no active provider
+INFO Wallet 1174 updated. Balance=150.0000000000
+ERROR Payment 3614 confirmed for order 9278, but brand 9009 has no active provider
+.ERROR Payment 3616 confirmed for order 9279, but brand 9010 has no active provider
+ERROR Payment 3617 confirmed for order 9280, but brand 9010 has no active provider
+INFO Wallet 1175 updated. Balance=150.0000000000
+INFO Wallet 1175 updated. Balance=157.0000000000
+.ERROR Payment 3619 confirmed for order 9281, but brand 9011 has no active provider
+ERROR Payment 3620 confirmed for order 9282, but brand 9011 has no active provider
+.ERROR Payment 3622 confirmed for order 9283, but brand 9012 has no active provider
+INFO Wallet 1177 updated. Balance=150.0000000000
+INFO Wallet 1177 updated. Balance=174.0000000000
+.ERROR Payment 3624 confirmed for order 9284, but brand 9013 has no active provider
+ERROR Payment 3625 confirmed for order 9285, but brand 9013 has no active provider
+ERROR Payment 3626 confirmed for order 9286, but brand 9013 has no active provider
+INFO Wallet 1178 updated. Balance=150.0000000000
+INFO Wallet 1178 updated. Balance=185.0000000000
+.ERROR Payment 3628 confirmed for order 9287, but brand 9014 has no active provider
+INFO Wallet 1179 updated. Balance=150.0000000000
+.ERROR Payment 3630 confirmed for order 9288, but brand 9015 has no active provider
+INFO Wallet 1180 updated. Balance=150.0000000000
+INFO Wallet 1180 updated. Balance=159.0000000000
+.ERROR Payment 3632 confirmed for order 9289, but brand 9016 has no active provider
+....ERROR Payment 3633 confirmed for order 9290, but brand 9020 has no active provider
+ERROR Payment 3634 confirmed for order 9291, but brand 9020 has no active provider
+ERROR Payment 3635 confirmed for order 9292, but brand 9020 has no active provider
+INFO Wallet 1182 updated. Balance=14.0000000000
+.ERROR Payment 3637 confirmed for order 9293, but brand 9021 has no active provider
+.ERROR Payment 3638 confirmed for order 9294, but brand 9022 has no active provider
+.ERROR Payment 3639 confirmed for order 9295, but brand 9023 has no active provider
+.ERROR Payment 3640 confirmed for order 9296, but brand 9024 has no active provider
+ERROR Payment 3641 confirmed for order 9297, but brand 9024 has no active provider
+ERROR Payment 3642 confirmed for order 9298, but brand 9024 has no active provider
+INFO Wallet 1183 updated. Balance=24.0000000000
+ERROR Payment 3643 confirmed for order 9299, but brand 9024 has no active provider
+.ERROR Payment 3644 confirmed for order 9300, but brand 9025 has no active provider
+.ERROR Plan addition outcome unknown for order 9301 (TimeoutError)
+................................WARNING Completed order 9319 is not fully paid; provisioning was not started
+INFO Subscription 3419 is active
+..WARNING Completed order 9321 is not fully paid; provisioning was not started
+INFO Subscription 3421 is active
+.WARNING Provisioning skipped: order 9322 is not fully paid
+......INFO Sent payment receipt notification to 1 admin(s) for brand 1, payment 44
+.INFO Sync Broadcast published to 1 users for brand 1
+INFO Sync Broadcast published to 1 users for brand 1
+......INFO Sent payment receipt notification to 1 admin(s) for brand 1, payment 33
+........INFO HTTP Request: POST https://api.example.invalid/v1/seller/auth/login "HTTP/1.1 200 OK"
+INFO HTTP Request: POST https://api.example.invalid/v1/seller/clients/add-plan "HTTP/1.1 200 OK"
+.......INFO HTTP Request: POST https://api.connectix.vip/v1/seller/auth/login "HTTP/1.1 401 Unauthorized"
+INFO HTTP Request: POST https://api.connectix.vip/v1/seller/auth/login "HTTP/1.1 200 OK"
+.INFO HTTP Request: POST https://api.connectix.vip/v1/seller/auth/login "HTTP/1.1 200 OK"
+INFO HTTP Request: GET https://api.connectix.vip/v1/seller/clients?page=1&is_export=false&recordPerPage=30&quickFiltersValue= "HTTP/1.1 200 OK"
+.INFO HTTP Request: POST https://api.connectix.vip/v1/seller/auth/login "HTTP/1.1 200 OK"
+INFO HTTP Request: POST https://api.connectix.vip/v1/seller/clients/store "HTTP/1.1 503 Service Unavailable"
+.INFO HTTP Request: POST https://api.connectix.vip/v1/seller/auth/login "HTTP/1.1 200 OK"
+.INFO HTTP Request: POST https://api.connectix.vip/v1/seller/auth/login "HTTP/1.1 200 OK"
+INFO HTTP Request: GET https://api.connectix.vip/v1/seller/seller-data "HTTP/1.1 401 Unauthorized"
+INFO HTTP Request: POST https://api.connectix.vip/v1/seller/auth/login "HTTP/1.1 200 OK"
+INFO HTTP Request: GET https://api.connectix.vip/v1/seller/seller-data "HTTP/1.1 200 OK"
+.INFO HTTP Request: POST https://api.connectix.vip/v1/seller/auth/login "HTTP/1.1 200 OK"
+INFO HTTP Request: GET https://api.connectix.vip/v1/seller/seller-data "HTTP/1.1 200 OK"
+.INFO HTTP Request: POST https://api.connectix.vip/v1/seller/auth/login "HTTP/1.1 200 OK"
+INFO HTTP Request: GET https://api.connectix.vip/v1/seller/seller-plans?forClientPage=false&is_archived=false "HTTP/1.1 200 OK"
+.INFO HTTP Request: POST https://api.connectix.vip/v1/seller/auth/login "HTTP/1.1 200 OK"
+INFO HTTP Request: GET https://api.connectix.vip/v1/seller/seller-data "HTTP/1.1 200 OK"
+INFO HTTP Request: POST https://api.connectix.vip/v1/seller/clients/store "HTTP/1.1 200 OK"
+..INFO HTTP Request: POST https://api.connectix.vip/v1/seller/auth/login "HTTP/1.1 200 OK"
+INFO HTTP Request: GET https://api.connectix.vip/v1/seller/seller-data "HTTP/1.1 200 OK"
+.........
+----------------------------------------------------------------------
+Ran 395 tests in 43.274s
+
+OK
+Preserving test database for alias 'default'...
+
+Found 395 test(s).
+System check identified no issues (0 silenced).
+Configured default-rewards-3d18abc4: Profitable reward plan (USD) earns points; 10 completed points redeem this plan.
+Configured default-rewards-3d18abc4: Profitable reward plan (USD) earns points; 10.00000000 completed points redeem this plan.

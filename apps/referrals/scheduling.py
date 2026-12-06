@@ -12,7 +12,6 @@ from apps.accounts.models import User
 from apps.bot.models import BotState
 from apps.orders.models import Order, Payment
 from apps.subscriptions.models import Subscription
-
 from .models import (
     GamificationNotification,
     NotificationRule,
@@ -36,78 +35,79 @@ def audience_users(brand_id, audience="all"):
     users = users.filter(
         Q(profile__isnull=True) | Q(profile__notification_enabled=True)
     )
+    lead_keys={"joined_only":"joined_only","profile_only":"profile_only", "no_referrals":"no_referrals",
+               "under_three":"under_three_referrals","low_usage":"low_usage","no_challenge":"no_challenge","not_connected":"not_connected"}
+    if audience in lead_keys:
+        from apps.bot.models import LeadSegment
+        return users.filter(pk__in=LeadSegment.objects.filter(brand_id=brand_id,key=lead_keys[audience]).values("user_id"))
     if audience in {"active", "inactive", "royal", "normal", "iran_ip"}:
         return users.alias(matches_audience=Exists(subscriptions)).filter(
             matches_audience=audience != "inactive"
         )
     if audience in {"never_paid", "paid"}:
-        paid = (
-            Order.objects.filter(
-                brand_id=brand_id,
-                user_id=OuterRef("pk"),
-                final_price__gt=0,
-                status__in=(
-                    Order.OrderStatus.PAID,
-                    Order.OrderStatus.PROCESSING,
-                    Order.OrderStatus.COMPLETED,
-                ),
-            )
-            .exclude(order_type=Order.OrderType.REWARD_REDEMPTION)
-            .annotate(
-                confirmed_total=Sum(
-                    "payments__amount",
-                    filter=Q(payments__status=Payment.PaymentStatus.CONFIRMED),
-                )
-            )
-            .filter(confirmed_total__gte=F("final_price"))
-        )
+        paid = (Order.objects.filter(
+            brand_id=brand_id, user_id=OuterRef("pk"), final_price__gt=0,
+            status__in=(Order.OrderStatus.PAID, Order.OrderStatus.PROCESSING,
+                        Order.OrderStatus.COMPLETED),
+        ).exclude(order_type=Order.OrderType.REWARD_REDEMPTION)
+            .annotate(confirmed_total=Sum(
+                "payments__amount",
+                filter=Q(payments__status=Payment.PaymentStatus.CONFIRMED),
+            ))
+            .filter(confirmed_total__gte=F("final_price")))
         return users.alias(has_purchase=Exists(paid)).filter(
             has_purchase=(audience == "paid")
         )
     if audience in {"profile_incomplete", "profile_initial", "profile_complete"}:
         from apps.accounts.models import UserProfile
-
         profiles = UserProfile.objects.filter(user_id=OuterRef("pk"))
-        has_device = Exists(
-            profiles.filter(
-                Q(devices__0__isnull=False)
-                | (Q(device_type__isnull=False) & ~Q(device_type=""))
-            )
-        )
+        has_device = Exists(profiles.filter(
+            Q(devices__0__isnull=False) | (Q(device_type__isnull=False) & ~Q(device_type=""))
+        ))
         complete = Exists(profiles.filter(~Q(living_location="")))
         users = users.alias(has_device=has_device, full_profile=complete)
-        initial = (
-            Q(full_name__isnull=False)
-            & ~Q(full_name="")
-            & Q(phone_number__isnull=False)
-            & ~Q(phone_number="")
-            & Q(has_device=True)
-        )
+        initial = (Q(full_name__isnull=False) & ~Q(full_name="") &
+                   Q(has_device=True))
         if audience == "profile_incomplete":
             return users.exclude(initial)
         if audience == "profile_initial":
-            return users.filter(initial).filter(
-                Q(birth_date__isnull=True) | Q(full_profile=False)
-            )
+            return users.filter(initial).filter(Q(birth_date__isnull=True) | Q(full_profile=False))
         return users.filter(initial, birth_date__isnull=False, full_profile=True)
     return users
 
 
 def lifecycle_candidates(
-    *, brand_id, trigger, delay_minutes, audience="all", limit=500
+    *, brand_id, trigger, delay_minutes, audience="all", limit=500, referral_target=3
 ):
     """Yield user, stable occurrence key and timestamp; never start a clock on partial payment."""
     cutoff = timezone.now() - timedelta(minutes=delay_minutes)
     users = audience_users(brand_id, audience)
+    if trigger == NotificationTrigger.SUCCESSFUL_REFERRALS:
+        from .access import successful_referrals_queryset
+        from .models import Referral
+        for user in users.order_by("pk").iterator(chunk_size=200):
+            refs = successful_referrals_queryset(user.pk, brand_id).order_by("created_at", "pk")
+            ids = list(refs.values_list("pk", flat=True))
+            if len(ids) < max(1, referral_target):
+                continue
+            # Anchor to the moment the Nth distinct referred user fully paid.
+            from .access import paid_purchase_orders
+            anchors = []
+            for ref in Referral.objects.filter(pk__in=ids):
+                first = paid_purchase_orders(brand_id).filter(user_id=ref.referee_id, paid_at__gte=ref.created_at).order_by("paid_at").first()
+                if first:
+                    anchors.append(first.paid_at)
+            if len(anchors) >= max(1, referral_target):
+                anchor = sorted(anchors)[max(1, referral_target)-1]
+                if anchor <= cutoff:
+                    yield user, f"referral-target:{referral_target}", anchor
+        return
     if trigger == NotificationTrigger.REFERRAL_LINK_JOIN:
         from .models import ReferralClick
-
         visits = (
             ReferralClick.objects.filter(
-                brand_id=brand_id,
-                visitor__in=users,
-                is_registration=True,
-                created_at__lte=cutoff,
+                brand_id=brand_id, visitor__in=users,
+                is_registration=True, created_at__lte=cutoff,
                 link__is_active=True,
             )
             .select_related("visitor", "link", "link__welcome_coupon")
@@ -119,8 +119,7 @@ def lifecycle_candidates(
     if trigger == NotificationTrigger.FIRST_ACTIVE_SUBSCRIPTION:
         active_subscriptions = (
             Subscription.objects.filter(
-                brand_id=brand_id,
-                owner__in=users,
+                brand_id=brand_id, owner__in=users,
                 status=Subscription.SubscriptionStatus.ACTIVE,
             )
             .select_related("owner")
@@ -182,15 +181,12 @@ def lifecycle_candidates(
 
 def _render_rule_message(message, referral_visit=None):
     """Escape admin copy and inject scoped, safe referral-promo variables."""
-
+    from html import escape
     safe = escape(message)
     if referral_visit and referral_visit.link.welcome_coupon_id:
         link = referral_visit.link
-        expires_at = referral_visit.created_at + timedelta(
-            hours=link.welcome_coupon_valid_hours
-        )
+        expires_at = referral_visit.created_at + timedelta(hours=link.welcome_coupon_valid_hours)
         from utils.jalali import jalali_date
-
         replacements = {
             "{coupon_code}": escape(link.welcome_coupon.code),
             "{coupon_expiry}": escape(str(jalali_date(expires_at, time=True))),
@@ -208,7 +204,7 @@ def run_notification_rules(limit=500):
     counts = {}
     for rule in NotificationRule.objects.filter(
         is_active=True, brand__status="active"
-    ).iterator():
+    ).exclude(kind="profile_completion").exclude(button_action="complete_profile").iterator():
         queued = 0
         for user, occurrence, anchor_at in lifecycle_candidates(
             brand_id=rule.brand_id,
@@ -217,21 +213,21 @@ def run_notification_rules(limit=500):
             audience=rule.audience,
             limit=limit,
         ):
+            if rule.button_action == 'referral_system' or rule.kind == 'referral_intro':
+                from .access import access_status
+                if not access_status(user.pk,rule.brand_id)[0]:
+                    continue
             # The first registration visit is immutable, so link-specific
             # campaigns cannot be triggered by clicking a different link later.
             referral_visit = None
             if rule.trigger == NotificationTrigger.REFERRAL_LINK_JOIN:
                 from .models import ReferralClick
-
                 visit_id = int(occurrence.rsplit(":", 1)[-1])
-                referral_visit = (
-                    ReferralClick.objects.select_related("link", "link__welcome_coupon")
-                    .filter(pk=visit_id, brand_id=rule.brand_id, visitor=user)
-                    .first()
-                )
+                referral_visit = ReferralClick.objects.select_related(
+                    "link", "link__welcome_coupon"
+                ).filter(pk=visit_id, brand_id=rule.brand_id, visitor=user).first()
                 if not referral_visit or (
-                    rule.referral_link_id
-                    and referral_visit.link_id != rule.referral_link_id
+                    rule.referral_link_id and referral_visit.link_id != rule.referral_link_id
                 ):
                     continue
             if (
@@ -255,22 +251,8 @@ def run_notification_rules(limit=500):
                 )
                 if survey.completed_at:
                     continue
-            if rule.kind == NotificationRule.Kind.PROFILE_COMPLETION:
-                from apps.accounts.models import UserProfile
-
-                profile, _ = UserProfile.objects.get_or_create(user=user)
-                # A completed profile may not have received a pill (for example,
-                # where rewards are disabled). Do not keep nagging that user.
-                if profile.profile_reward_granted_at or (
-                    user.full_name
-                    and user.birth_date
-                    and user.phone_number
-                    and profile.living_location
-                ):
-                    continue
             action = rule.button_action or {
                 "survey": "service_survey_start",
-                "profile_completion": "complete_profile",
                 "referral_intro": "referral_system",
             }.get(rule.kind)
             buttons = (
@@ -280,7 +262,6 @@ def run_notification_rules(limit=500):
                             "text": rule.button_text
                             or {
                                 "survey": "⭐ شروع نظرسنجی",
-                                "profile_completion": "تکمیل پروفایل",
                                 "referral_intro": "👥 معرفی دوستان",
                             }.get(rule.kind, "مشاهده"),
                             "callback_data": action,

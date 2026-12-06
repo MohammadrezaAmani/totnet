@@ -1,0 +1,13 @@
+Creating test database for alias 'default'...
+
+..............................................................................................................................................................................................................................................................................................................................................................................s.........................
+----------------------------------------------------------------------
+Ran 392 tests in 21.395s
+
+OK (skipped=1)
+Destroying test database for alias 'default'...
+
+Found 392 test(s).
+System check identified no issues (0 silenced).
+Configured default-rewards-58035166: Profitable reward plan (USD) earns points; 10 completed points redeem this plan.
+Configured default-rewards-58035166: Profitable reward plan (USD) earns points; 10.00000000 completed points redeem this plan.

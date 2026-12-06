@@ -1,0 +1,39 @@
+{
+  "version": "0.2.5-multibank",
+  "version_code": 7,
+  "package": "dev.messagerelay.maskan",
+  "sha256": "252bd19210a616854ec61e829fa960d76d2537bdbc5c7e92da5f57c79f5c4756",
+  "bytes": 652584,
+  "same_certificate_as_024": true,
+  "can_update_024": true,
+  "signature_v2_v3": "PASS",
+  "alignment": "PASS",
+  "unit_test_suites": [
+    {
+      "name": "dev.messagerelay.EndpointTest",
+      "tests": "5",
+      "skipped": "0",
+      "failures": "0",
+      "errors": "0",
+      "timestamp": "2026-12-05T14:22:30",
+      "hostname": "DESKTOP-7OSSOTT",
+      "time": "0.016"
+    },
+    {
+      "name": "dev.messagerelay.TransactionFilterTest",
+      "tests": "1",
+      "skipped": "0",
+      "failures": "0",
+      "errors": "0",
+      "timestamp": "2026-12-05T14:22:30",
+      "hostname": "DESKTOP-7OSSOTT",
+      "time": "0.039"
+    }
+  ],
+  "transaction_filter_cases": 23,
+  "lint_errors": 0,
+  "lint_warnings": 3,
+  "real_phone_and_bank_transfer_test": "NOT PERFORMED",
+  "server_update_required": true,
+  "supported_sms": "Recognizable credit/deposit/Maskan plus account and amount; unknown formats are not guaranteed."
+}

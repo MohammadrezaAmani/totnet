@@ -4,6 +4,7 @@ from django.db import migrations
 
 
 class Migration(migrations.Migration):
+
     dependencies = [
         ("referrals", "0010_challenge_join_window_policy"),
     ]

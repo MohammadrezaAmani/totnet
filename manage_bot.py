@@ -25,7 +25,7 @@ logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
     handlers=[
-        logging.FileHandler(os.environ.get("BOT_LOG_FILE", "bot.log")),
+        logging.FileHandler(os.environ.get("BOT_LOG_FILE", "bot.log"), encoding="utf-8"),
         logging.StreamHandler(),
     ],
 )

@@ -3,8 +3,8 @@ Brand Models for Multi-Tenant VPN Platform
 Each brand operates independently with its own configuration
 """
 
-from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
+from django.core.validators import MinValueValidator, MaxValueValidator
 
 
 class Brand(models.Model):
@@ -39,8 +39,7 @@ class Brand(models.Model):
         help_text="با فعال شدن این گزینه، کاربران جدید فقط با لینک دعوت فعال همین برند وارد می‌شوند. کاربران موجود محدودیتی ندارند.",
     )
     gift_expiry_hours = models.PositiveIntegerField(
-        "مهلت استفاده از هدیه (ساعت)",
-        default=72,
+        "مهلت استفاده از هدیه (ساعت)", default=72,
         validators=[MinValueValidator(1), MaxValueValidator(720)],
         help_text="پیش‌فرض ۷۲ ساعت پس از تأیید کامل پرداخت؛ حداکثر ۷۲۰ ساعت.",
     )
@@ -92,9 +91,8 @@ class BrandConfiguration(models.Model):
 
     referral_system_enabled = models.BooleanField(default=True)
     allow_manual_referrer = models.BooleanField(
-        "اجازه ثبت دستی معرف",
-        default=False,
-        help_text="فقط کاربران بدون معرف قبلی می‌توانند یک معرف معتبر ثبت کنند.",
+        "اجازه ثبت معرفی‌های گذشته", default=False,
+        help_text="کاربر می‌تواند معرفی‌های گذشته خود را برای بررسی و ثبت توسط پشتیبانی اعلام کند.",
     )
     wallet_system_enabled = models.BooleanField(default=True)
     support_system_enabled = models.BooleanField(default=True)
@@ -104,11 +102,18 @@ class BrandConfiguration(models.Model):
     max_referrals_per_day = models.PositiveIntegerField(default=100)
 
     operations_channel_id = models.CharField(
-        "کانال رویدادهای روزانه تلگرام",
-        max_length=100,
-        blank=True,
+        "کانال رویدادهای روزانه تلگرام", max_length=100, blank=True,
         help_text="شناسه عددی کانال یا نام کاربری @channel؛ ربات باید در کانال ادمین باشد.",
     )
+    returning_plan_order = models.CharField("ترتیب پلن برای کاربر امتیازدار پس از ۳۰ روز", max_length=20,
+        default="default", choices=[("default", "ترتیب فعلی"), ("traffic_desc", "حجم بیشتر"), ("price_desc", "قیمت بیشتر")])
+    migration_mode = models.BooleanField("دوره انتقال کاربران؛ قفل معرفی و چالش", default=True)
+    require_purchase_profile = models.BooleanField("تکمیل پروفایل پیش از تحویل خرید", default=True)
+    purchase_profile_fields = models.JSONField(default=list, blank=True,
+        help_text='فیلدهای مجاز: birth_date، phone، locations. خالی یعنی این سه فیلد.')
+    challenge_gifts_count = models.BooleanField("احتساب خرید هدیه در چالش", default=False)
+    daily_reports_enabled = models.BooleanField("گزارش روزانه کانال", default=True)
+    low_usage_gb = models.DecimalField("حد مصرف کم در چهار روز اول (گیگابایت)", max_digits=10, decimal_places=2, default=1)
     custom_fields = models.JSONField(default=dict, blank=True)
 
     created_at = models.DateTimeField(auto_now_add=True)
@@ -116,6 +121,15 @@ class BrandConfiguration(models.Model):
 
     class Meta:
         db_table = "brand_configurations"
+
+    def clean(self):
+        super().clean()
+        from django.core.exceptions import ValidationError
+        fields = self.purchase_profile_fields
+        if not isinstance(fields, list) or any(f not in {"birth_date", "phone", "locations"} for f in fields):
+            raise ValidationError({"purchase_profile_fields": "فهرست فیلدهای مجاز را وارد کنید."})
+        if self.low_usage_gb is not None and self.low_usage_gb < 0:
+            raise ValidationError({"low_usage_gb": "حد مصرف نباید منفی باشد."})
 
 
 class BrandTheme(models.Model):
@@ -183,8 +197,7 @@ class BrandPaymentMethod(models.Model):
     icon = models.ImageField(upload_to="payment_icons/", null=True, blank=True)
     display_order = models.PositiveIntegerField(default=0)
     button_style = models.CharField(
-        max_length=10,
-        default="primary",
+        max_length=10, default="primary",
         choices=[("primary", "آبی"), ("success", "سبز"), ("danger", "قرمز")],
     )
 

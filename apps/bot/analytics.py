@@ -2,20 +2,9 @@
 
 from decimal import Decimal
 
-from django.db.models import (
-    Avg,
-    Count,
-    DecimalField,
-    Exists,
-    F,
-    OuterRef,
-    Q,
-    Sum,
-    Value,
-)
+from django.db.models import Avg, Count, DecimalField, Exists, F, OuterRef, Q, Sum, Value
 from django.db.models.functions import Coalesce
 from django.utils import timezone
-
 from apps.orders.models import Order, Wallet
 from apps.referrals.models import (
     GamificationNotification,
@@ -23,7 +12,6 @@ from apps.referrals.models import (
     ServiceSurvey,
     UserChallenge,
 )
-
 from .models import BehaviorEvent
 
 
@@ -76,15 +64,7 @@ def referral_link_metrics(link):
         user_id__in=visitor_ids,
         order_type__in=["new_subscription", "renewal", "upgrade", "gift"],
     )
-    orders = orders.annotate(
-        visited_before_order=Exists(
-            ReferralClick.objects.filter(
-                link=link,
-                visitor_id=OuterRef("user_id"),
-                created_at__lte=OuterRef("created_at"),
-            )
-        )
-    ).filter(visited_before_order=True)
+    orders = orders.annotate(visited_before_order=Exists(ReferralClick.objects.filter(link=link, visitor_id=OuterRef("user_id"), created_at__lte=OuterRef("created_at")))).filter(visited_before_order=True)
     orders = Order.objects.filter(pk__in=orders.values("pk"))
     return {
         "visits": link.visits.count(),
@@ -109,9 +89,9 @@ def gamification_report(brand_id):
     result = {
         "statuses": statuses,
         "participants": participants,
-        "success_rate": (
-            round(100 * statuses.get("succeeded", 0) / settled, 1) if settled else None
-        ),
+        "success_rate": round(100 * statuses.get("succeeded", 0) / settled, 1)
+        if settled
+        else None,
         "tiers": list(
             challenges.filter(tier__isnull=False)
             .order_by("target_referrals")

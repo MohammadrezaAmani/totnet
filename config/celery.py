@@ -23,6 +23,14 @@ def debug_task(self):
 
 
 app.conf.beat_schedule = {
+    "reconcile-legacy-referral-tickets": {"task":"apps.support.tasks.reconcile_legacy_referral_tickets","schedule":300.0},
+    "delete-operations-at-47-hours": {"task": "apps.bot.release_tasks.delete_operational_notices", "schedule": 60.0},
+    "recover-paid-orders": {"task": "apps.bot.release_tasks.recover_paid_orders", "schedule": 300.0},
+    "sales-segments-and-daily-report": {"task": "apps.bot.release_tasks.refresh_reports", "schedule": 300.0},
+    "recover-paid-plan-additions": {
+        "task": "apps.subscriptions.tasks.recover_paid_plan_additions",
+        "schedule": 60.0,
+    },
     "sync-vpn-users": {
         "task": "apps.vpn_providers.tasks.sync_all_vpn_users",
         "schedule": 300.0,

@@ -138,6 +138,9 @@ class ConnectixProvider:
             "notes": f"Local subscription {request.subscription_id}",
         }
 
+    async def add_plan(self, *, client_id: str, plan_id: str) -> dict[str, Any]:
+        return await self.client.add_plan(client_id=client_id, plan_id=plan_id)
+
     async def get_client(self, remote_id: str) -> ConnectixClientRecord:
         return await self.client.find_client(remote_id)
 

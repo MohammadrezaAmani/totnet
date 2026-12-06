@@ -41,5 +41,6 @@ renderer = SafeTemplateRenderer(
         "brand",
         "subscriptions",
         "referrals",
+        "account_display",
     }
 )

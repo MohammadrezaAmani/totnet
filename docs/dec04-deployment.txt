@@ -1,0 +1,53 @@
+توجه نسخه جدید: مهاجرت‌های brands.0012، support.0007 و support.0008 و فعال‌بودن beat/worker برای ثبت معرفی‌های تأییدشده لازم است. راهنمای بررسی ادمین: docs/legacy-referral-support-dec04.txt
+
+توجه نسخه جدید: مهاجرت referrals.0027 برای غیرفعال‌کردن اعلان‌های تکمیل امتیازی پروفایل الزامی است. تکمیل پروفایل خرید باید فعال بماند.
+
+راهنمای تحویل به مسئول سرور ـ نسخه نهایی محلی ۴ دسامبر
+
+این ZIP سورس و راهنمای نصب است؛ خودش بکاپ سرور نیست. سرور اصلی تغییر نکرده است.
+نسخه در حال اجرای سرور را با ZIP اولیه ۱ دسامبر مقایسه کنید؛ تغییرات اختصاصی سرور نباید بازنویسی شوند.
+مسیرها در نمونه زیر را با مسیر واقعی عوض کنید.
+
+۱) ZIP جدید را در پوشه جدا مثلاً /opt/totnet-release باز کنید؛ هنوز فایل‌های نسخه اصلی را جایگزین نکنید.
+از داخل پوشه جدید، نسخه در حال اجرا را فقط بررسی کنید:
+
+bash tools/server_handoff.sh /opt/totnet-current --check
+
+۲) فضای کافی برای دیتابیس، رسانه و کد را بررسی و سپس بکاپ بگیرید. این مرحله نویسنده‌های برنامه را موقتاً متوقف و در پایان دوباره اجرا می‌کند:
+
+bash tools/server_handoff.sh /opt/totnet-current --backup
+
+مسیر Backup verified را نگه دارید. بکاپ شامل دیتابیس، تنظیمات، کد، Redis و داده‌های برنامه است. SHA256SUMS باید موفق باشد. بکاپ شامل رمزهاست؛ عمومی منتشر نشود.
+
+۳) ابتدا محیط تست جدا با COMPOSE_PROJECT_NAME، WEB_PORT، DB_PUBLISHED_PORT، توکن ربات و پنل آزمایشی مستقل راه‌اندازی کنید. .env اصلی را روی محیط تست کپی نکنید. اسامی volume و project اصلی را در تست استفاده نکنید.
+PAYMENT_MODE=manual_card بماند. یک ربات تلگرام را هم‌زمان در دو محیط اجرا نکنید.
+
+۴) پس از بکاپ و پذیرش تست، مسئول سرور سورس جدید را با حفظ .env اصلی و volumeهای موجود در مسیر پایدار اصلی جایگزین کند؛ نام COMPOSE_PROJECT_NAME و تنظیمات نام volume عوض نشوند. از پاک‌کردن volumeها خودداری کند.
+از داخل همان مسیر پایدار، پس از توقف سرویس‌های برنامه:
+
+docker compose stop -t 120 beat bot web worker
+docker compose -f compose.yaml build
+docker compose -f compose.yaml run --rm migrate
+docker compose -f compose.yaml run --rm web python manage.py check
+docker compose -f compose.yaml run --rm web python manage.py makemigrations --check --dry-run
+docker compose -f compose.yaml run --rm web python manage.py configure_release_defaults --apply
+docker compose -f compose.yaml up -d web bot worker beat
+docker compose -f compose.yaml ps
+docker compose -f compose.yaml logs --tail 100 web bot worker beat
+
+در هر مرحله ناموفق، مرحله بعد اجرا نشود. مهاجرت حذف جنسیت برگشت داده ندارد؛ برای برگشت هماهنگ باید بکاپ دیتابیس و کد همان لحظه بازیابی شوند. بعد از شروع سفارش‌های جدید، بازیابی بکاپ قبلی بدون تطبیق داده‌های جدید انجام نشود.
+
+۵) آزمون خودکار روی محیط تست جدا:
+
+docker compose -f compose.yaml run --rm web python manage.py test --settings=config.release_test_settings --noinput
+
+تست‌ها دیتابیس test_ جدا می‌سازند؛ نقش دیتابیس محیط تست باید اجازه ساخت دیتابیس داشته باشد.
+
+۶) پذیرش زنده با حساب‌های آزمایشی: ورود نام/دستگاه، خرید کارت، رسید، تأیید مدیر قبل و بعد تکمیل پروفایل، تحویل فقط یک بار، خرید برای دیگری و دریافت همان حساب، انتقال حساب قدیمی با اثبات مالکیت، تمدید همان حساب بدون ساخت کاربر جدید، خواندن مصرف مطابق پنل، تکرار تأیید و قطع موقت پنل.
+این پذیرش خارجی هنوز اینجا انجام نشده است. گزارش فعلی مربوط به PostgreSQL واقعی و پنل/تلگرام شبیه‌سازی‌شده است.
+
+۷) پس از بررسی بازیابی بکاپ روی محیط جدا، زمان‌بندی ۱۲ساعته در سرور:
+
+bash tools/install_backup_cron.sh
+
+پیش‌فرض نگهداری ۷ روز است. برای مقصد خارج سرور، TOTNET_BACKUP_REMOTE و rclone پیکربندی شوند؛ مقصد ترجیحاً رمزگذاری‌شده باشد. داشتن اسکریپت به معنی فعال‌شدن cron یا بکاپ خارجی نیست.

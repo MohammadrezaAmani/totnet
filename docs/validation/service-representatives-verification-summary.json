@@ -1,0 +1,32 @@
+{
+  "date": "2026-12-05",
+  "full_postgresql_tests": 433,
+  "failures": 0,
+  "errors": 0,
+  "django_check": "PASS",
+  "migration_drift": "NONE",
+  "new_migrations": [
+    "vpn_providers.0006_vpnprovider_support_telegram_id",
+    "support.0009_supportticket_vpn_provider"
+  ],
+  "included_payment_migration": "orders.0021_banksmsrelay_generic_credit",
+  "scope": "one representative Telegram user ID per panel; same-brand ticket access only",
+  "previous_payment_changes_preserved": true,
+  "apk_changed": false,
+  "tested": [
+    "new ticket routing",
+    "representative reply and customer followup",
+    "cross-provider and cross-brand isolation",
+    "role revocation",
+    "no admin grants",
+    "concurrent duplicate reply protection",
+    "full public transcript",
+    "hidden internal notes",
+    "closed ticket protections",
+    "data-preserving schema upgrade and subscription-based backfill",
+    "legacy referral guidance"
+  ],
+  "external_telegram_acceptance": "NOT PERFORMED",
+  "production_deployment": "NOT PERFORMED",
+  "real_bank_transfer_and_phone_acceptance": "NOT PERFORMED"
+}

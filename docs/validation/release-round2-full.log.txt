@@ -1,0 +1,841 @@
+Creating test database for alias 'default'...
+
+F.....................FFFFF..F.....E..........F..F.FF....F..........................................E.....FFF.EEEF........TEST_ENV\Lib\site-packages\django\core\cache\backends\base.py:119: CacheKeyWarning: Cache key contains characters that will cause errors if used with memcached: ":1:<MagicMock name='mock.id' id='3051351611040'>:<MagicMock name='mock.from_user.id' id='3051351611712'>"
+  warnings.warn(warning, CacheKeyWarning)
+E..F..E...F.......FF..F..F....F..................E.F...E........................EE...........F.............................FFFFF....................................F...........EFE.............................
+======================================================================
+ERROR: test_joined_count_is_visible_before_any_purchase (apps.bot.test_referral_deeplink_fix.ReferralStartFixTests.test_joined_count_is_visible_before_any_purchase)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "PROJECT\apps\bot\test_referral_deeplink_fix.py", line 144, in test_joined_count_is_visible_before_any_purchase
+    text = handler.edit_message_with_keyboard.call_args.args[2]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AttributeError: 'NoneType' object has no attribute 'args'
+
+======================================================================
+ERROR: test_renewal_first_opens_choice_page_without_creating_order (apps.bot.test_renewal_gift_transfer_20261101.RenewalGiftFlowTests.test_renewal_first_opens_choice_page_without_creating_order)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "PROJECT\apps\bot\test_renewal_gift_transfer_20261101.py", line 105, in test_renewal_first_opens_choice_page_without_creating_order
+    args = handler.edit_message_with_keyboard.await_args.args
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AttributeError: 'NoneType' object has no attribute 'args'
+
+======================================================================
+ERROR: test_referral_media_captions_keep_personal_link_when_truncated (apps.bot.test_requested_flows.RequestedBotFlowTests.test_referral_media_captions_keep_personal_link_when_truncated) (material_type='banner')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "PROJECT\apps\bot\test_requested_flows.py", line 113, in test_referral_media_captions_keep_personal_link_when_truncated
+    caption = sender.call_args.kwargs["caption"]
+              ^^^^^^^^^^^^^^^^^^^^^^^
+AttributeError: 'NoneType' object has no attribute 'kwargs'
+
+======================================================================
+ERROR: test_referral_media_captions_keep_personal_link_when_truncated (apps.bot.test_requested_flows.RequestedBotFlowTests.test_referral_media_captions_keep_personal_link_when_truncated) (material_type='video')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "PROJECT\apps\bot\test_requested_flows.py", line 113, in test_referral_media_captions_keep_personal_link_when_truncated
+    caption = sender.call_args.kwargs["caption"]
+              ^^^^^^^^^^^^^^^^^^^^^^^
+AttributeError: 'NoneType' object has no attribute 'kwargs'
+
+======================================================================
+ERROR: test_referral_text_contains_personal_link (apps.bot.test_requested_flows.RequestedBotFlowTests.test_referral_text_contains_personal_link)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "PROJECT\apps\bot\test_requested_flows.py", line 132, in test_referral_text_contains_personal_link
+    text = self.bot.edit_message_text.call_args.kwargs["text"]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AttributeError: 'NoneType' object has no attribute 'kwargs'
+
+======================================================================
+ERROR: test_renewal_uses_original_plan_without_catalog (apps.bot.test_rollout_20261022.RenewalKeyboardRegressionTests.test_renewal_uses_original_plan_without_catalog)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "TEST_ENV\Lib\site-packages\django\db\models\fields\__init__.py", line 2128, in get_prep_value
+    return int(value)
+TypeError: int() argument must be a string, a bytes-like object or a real number, not 'list'
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "PROJECT\apps\bot\test_rollout_20261022.py", line 197, in test_renewal_uses_original_plan_without_catalog
+    async_to_sync(handler.show_renewal_details)(callback, 17, page=18)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "TEST_ENV\Lib\site-packages\asgiref\sync.py", line 325, in __call__
+    return call_result.result()
+           ~~~~~~~~~~~~~~~~~~^^
+  File "C:\Users\pro\Documents\Codex\2026-12-02\new-chat-2\work\python\cpython-3.14-windows-x86_64-none\Lib\concurrent\futures\_base.py", line 447, in result
+    return self.__get_result()
+           ~~~~~~~~~~~~~~~~~^^
+  File "C:\Users\pro\Documents\Codex\2026-12-02\new-chat-2\work\python\cpython-3.14-windows-x86_64-none\Lib\concurrent\futures\_base.py", line 396, in __get_result
+    raise self._exception
+  File "TEST_ENV\Lib\site-packages\asgiref\sync.py", line 365, in main_wrap
+    result = await awaitable
+             ^^^^^^^^^^^^^^^
+  File "PROJECT\apps\bot\handlers\subscriptions.py", line 246, in show_renewal_details
+    user, _ = await self.get_or_create_user(callback.from_user)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "PROJECT\apps\bot\handlers\base.py", line 64, in get_or_create_user
+    user = await User.objects.aget(
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+        telegram_id=telegram_user.id, brand=self.brand
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "TEST_ENV\Lib\site-packages\django\db\models\query.py", line 651, in aget
+    return await sync_to_async(self.get)(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "TEST_ENV\Lib\site-packages\asgiref\sync.py", line 506, in __call__
+    ret = await asyncio.shield(exec_coro)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "TEST_ENV\Lib\site-packages\asgiref\current_thread_executor.py", line 40, in run
+    result = self.fn(*self.args, **self.kwargs)
+  File "TEST_ENV\Lib\site-packages\asgiref\sync.py", line 561, in thread_handler
+    return func(*args, **kwargs)
+  File "TEST_ENV\Lib\site-packages\django\db\models\query.py", line 625, in get
+    clone = self._chain() if self.query.combinator else self.filter(*args, **kwargs)
+                                                        ~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "TEST_ENV\Lib\site-packages\django\db\models\query.py", line 1542, in filter
+    return self._filter_or_exclude(False, args, kwargs)
+           ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^
+  File "TEST_ENV\Lib\site-packages\django\db\models\query.py", line 1560, in _filter_or_exclude
+    clone._filter_or_exclude_inplace(negate, args, kwargs)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^
+  File "TEST_ENV\Lib\site-packages\django\db\models\query.py", line 1570, in _filter_or_exclude_inplace
+    self._query.add_q(Q(*args, **kwargs))
+    ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^
+  File "TEST_ENV\Lib\site-packages\django\db\models\sql\query.py", line 1676, in add_q
+    clause, _ = self._add_q(q_object, can_reuse)
+                ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^
+  File "TEST_ENV\Lib\site-packages\django\db\models\sql\query.py", line 1708, in _add_q
+    child_clause, needed_inner = self.build_filter(
+                                 ~~~~~~~~~~~~~~~~~^
+        child,
+        ^^^^^^
+    ...<7 lines>...
+        update_join_types=update_join_types,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "TEST_ENV\Lib\site-packages\django\db\models\sql\query.py", line 1618, in build_filter
+    condition = self.build_lookup(lookups, col, value)
+  File "TEST_ENV\Lib\site-packages\django\db\models\sql\query.py", line 1445, in build_lookup
+    lookup = lookup_class(lhs, rhs)
+  File "TEST_ENV\Lib\site-packages\django\db\models\lookups.py", line 35, in __init__
+    self.rhs = self.get_prep_lookup()
+               ~~~~~~~~~~~~~~~~~~~~^^
+  File "TEST_ENV\Lib\site-packages\django\db\models\fields\related_lookups.py", line 113, in get_prep_lookup
+    self.rhs = target_field.get_prep_value(self.rhs)
+               ~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^
+  File "TEST_ENV\Lib\site-packages\django\db\models\fields\__init__.py", line 2130, in get_prep_value
+    raise e.__class__(
+        "Field '%s' expected a number but got %r." % (self.name, value),
+    ) from e
+TypeError: Field 'id' expected a number but got [].
+
+======================================================================
+ERROR: test_card_receipt_admin_confirmation_and_connectix_activation (apps.bot.tests.BotConnectixFlowTests.test_card_receipt_admin_confirmation_and_connectix_activation)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "PROJECT\apps\bot\tests.py", line 430, in test_card_receipt_admin_confirmation_and_connectix_activation
+    async_to_sync(pay)()
+    ~~~~~~~~~~~~~~~~~~^^
+  File "TEST_ENV\Lib\site-packages\asgiref\sync.py", line 325, in __call__
+    return call_result.result()
+           ~~~~~~~~~~~~~~~~~~^^
+  File "C:\Users\pro\Documents\Codex\2026-12-02\new-chat-2\work\python\cpython-3.14-windows-x86_64-none\Lib\concurrent\futures\_base.py", line 447, in result
+    return self.__get_result()
+           ~~~~~~~~~~~~~~~~~^^
+  File "C:\Users\pro\Documents\Codex\2026-12-02\new-chat-2\work\python\cpython-3.14-windows-x86_64-none\Lib\concurrent\futures\_base.py", line 396, in __get_result
+    raise self._exception
+  File "TEST_ENV\Lib\site-packages\asgiref\sync.py", line 365, in main_wrap
+    result = await awaitable
+             ^^^^^^^^^^^^^^^
+  File "PROJECT\apps\bot\tests.py", line 418, in pay
+    await self.handler.handle_photo_message(photo, state)
+  File "PROJECT\apps\bot\handlers\purchase.py", line 1205, in handle_photo_message
+    await self.handle_payment_receipt(message, state)
+  File "PROJECT\apps\bot\handlers\purchase.py", line 1317, in handle_payment_receipt
+    await self._remove_user_input(message)
+  File "PROJECT\apps\bot\handlers\base.py", line 205, in _remove_user_input
+    await self.bot.delete_message(chat_id=message.chat.id, message_id=message.message_id)
+TypeError: 'MagicMock' object can't be awaited
+
+======================================================================
+ERROR: test_gift_handover_queues_one_gift_and_one_followup_to_buyer (apps.referrals.test_campaign_rollout_20261024.CampaignRolloutTests.test_gift_handover_queues_one_gift_and_one_followup_to_buyer)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "PROJECT\apps\referrals\test_campaign_rollout_20261024.py", line 217, in test_gift_handover_queues_one_gift_and_one_followup_to_buyer
+    subscription = Subscription.objects.get(order=order)
+  File "TEST_ENV\Lib\site-packages\django\db\models\manager.py", line 87, in manager_method
+    return getattr(self.get_queryset(), name)(*args, **kwargs)
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "TEST_ENV\Lib\site-packages\django\db\models\query.py", line 639, in get
+    raise self.model.DoesNotExist(
+        "%s matching query does not exist." % self.model._meta.object_name
+    )
+apps.subscriptions.models.Subscription.DoesNotExist: Subscription matching query does not exist.
+
+======================================================================
+ERROR: test_scheduled_join_notification_independent_of_purchase (apps.referrals.test_campaign_rollout_20261024.CampaignRolloutTests.test_scheduled_join_notification_independent_of_purchase)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "PROJECT\apps\referrals\test_campaign_rollout_20261024.py", line 169, in test_scheduled_join_notification_independent_of_purchase
+    self.assertEqual(counters[notification_rule.pk], 1)
+                     ~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^
+KeyError: 1
+
+======================================================================
+ERROR: test_claimed_gift_notifies_gift_purchaser_not_other_referrer (apps.referrals.test_purchase_notifications.ReferrerPurchaseNotificationTests.test_claimed_gift_notifies_gift_purchaser_not_other_referrer)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "TEST_ENV\Lib\site-packages\django\db\backends\utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "TEST_ENV\Lib\site-packages\django\db\backends\sqlite3\base.py", line 359, in execute
+    return super().execute(query, params)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^
+sqlite3.IntegrityError: UNIQUE constraint failed: gift_vouchers.order_id
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "PROJECT\apps\referrals\test_purchase_notifications.py", line 261, in test_claimed_gift_notifies_gift_purchaser_not_other_referrer
+    GiftVoucher.objects.create(
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        order=order, token=uuid.uuid4().hex,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        expires_at=now + timedelta(days=3),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        claimed_by=recipient, claimed_at=now, new_member_at_claim=True,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "TEST_ENV\Lib\site-packages\django\db\models\manager.py", line 87, in manager_method
+    return getattr(self.get_queryset(), name)(*args, **kwargs)
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "TEST_ENV\Lib\site-packages\django\db\models\query.py", line 669, in create
+    obj.save(force_insert=True, using=self.db)
+    ~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "TEST_ENV\Lib\site-packages\django\db\models\base.py", line 874, in save
+    self.save_base(
+    ~~~~~~~~~~~~~~^
+        using=using,
+        ^^^^^^^^^^^^
+    ...<2 lines>...
+        update_fields=update_fields,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "TEST_ENV\Lib\site-packages\django\db\models\base.py", line 966, in save_base
+    updated = self._save_table(
+        raw,
+    ...<4 lines>...
+        update_fields,
+    )
+  File "TEST_ENV\Lib\site-packages\django\db\models\base.py", line 1169, in _save_table
+    results = self._do_insert(
+        cls._base_manager, using, insert_fields, returning_fields, raw
+    )
+  File "TEST_ENV\Lib\site-packages\django\db\models\base.py", line 1220, in _do_insert
+    return manager._insert(
+           ~~~~~~~~~~~~~~~^
+        [self],
+        ^^^^^^^
+    ...<3 lines>...
+        raw=raw,
+        ^^^^^^^^
+    )
+    ^
+  File "TEST_ENV\Lib\site-packages\django\db\models\manager.py", line 87, in manager_method
+    return getattr(self.get_queryset(), name)(*args, **kwargs)
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "TEST_ENV\Lib\site-packages\django\db\models\query.py", line 1918, in _insert
+    return query.get_compiler(using=using).execute_sql(returning_fields)
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^
+  File "TEST_ENV\Lib\site-packages\django\db\models\sql\compiler.py", line 1925, in execute_sql
+    cursor.execute(sql, params)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "TEST_ENV\Lib\site-packages\django\db\backends\utils.py", line 79, in execute
+    return self._execute_with_wrappers(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        sql, params, many=False, executor=self._execute
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "TEST_ENV\Lib\site-packages\django\db\backends\utils.py", line 92, in _execute_with_wrappers
+    return executor(sql, params, many, context)
+  File "TEST_ENV\Lib\site-packages\django\db\backends\utils.py", line 100, in _execute
+    with self.db.wrap_database_errors:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "TEST_ENV\Lib\site-packages\django\db\utils.py", line 94, in __exit__
+    raise dj_exc_value.with_traceback(traceback) from exc_value
+  File "TEST_ENV\Lib\site-packages\django\db\backends\utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "TEST_ENV\Lib\site-packages\django\db\backends\sqlite3\base.py", line 359, in execute
+    return super().execute(query, params)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^
+django.db.utils.IntegrityError: UNIQUE constraint failed: gift_vouchers.order_id
+
+======================================================================
+ERROR: test_claiming_gift_as_existing_member_does_not_invent_referral (apps.referrals.test_purchase_notifications.ReferrerPurchaseNotificationTests.test_claiming_gift_as_existing_member_does_not_invent_referral)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "TEST_ENV\Lib\site-packages\django\db\backends\utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "TEST_ENV\Lib\site-packages\django\db\backends\sqlite3\base.py", line 359, in execute
+    return super().execute(query, params)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^
+sqlite3.IntegrityError: UNIQUE constraint failed: gift_vouchers.order_id
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "PROJECT\apps\referrals\test_purchase_notifications.py", line 281, in test_claiming_gift_as_existing_member_does_not_invent_referral
+    GiftVoucher.objects.create(
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        order=order, token=uuid.uuid4().hex,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        expires_at=now + timedelta(days=3),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        claimed_by=self.inviter, claimed_at=now, new_member_at_claim=False,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "TEST_ENV\Lib\site-packages\django\db\models\manager.py", line 87, in manager_method
+    return getattr(self.get_queryset(), name)(*args, **kwargs)
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "TEST_ENV\Lib\site-packages\django\db\models\query.py", line 669, in create
+    obj.save(force_insert=True, using=self.db)
+    ~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "TEST_ENV\Lib\site-packages\django\db\models\base.py", line 874, in save
+    self.save_base(
+    ~~~~~~~~~~~~~~^
+        using=using,
+        ^^^^^^^^^^^^
+    ...<2 lines>...
+        update_fields=update_fields,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "TEST_ENV\Lib\site-packages\django\db\models\base.py", line 966, in save_base
+    updated = self._save_table(
+        raw,
+    ...<4 lines>...
+        update_fields,
+    )
+  File "TEST_ENV\Lib\site-packages\django\db\models\base.py", line 1169, in _save_table
+    results = self._do_insert(
+        cls._base_manager, using, insert_fields, returning_fields, raw
+    )
+  File "TEST_ENV\Lib\site-packages\django\db\models\base.py", line 1220, in _do_insert
+    return manager._insert(
+           ~~~~~~~~~~~~~~~^
+        [self],
+        ^^^^^^^
+    ...<3 lines>...
+        raw=raw,
+        ^^^^^^^^
+    )
+    ^
+  File "TEST_ENV\Lib\site-packages\django\db\models\manager.py", line 87, in manager_method
+    return getattr(self.get_queryset(), name)(*args, **kwargs)
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "TEST_ENV\Lib\site-packages\django\db\models\query.py", line 1918, in _insert
+    return query.get_compiler(using=using).execute_sql(returning_fields)
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^
+  File "TEST_ENV\Lib\site-packages\django\db\models\sql\compiler.py", line 1925, in execute_sql
+    cursor.execute(sql, params)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "TEST_ENV\Lib\site-packages\django\db\backends\utils.py", line 79, in execute
+    return self._execute_with_wrappers(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        sql, params, many=False, executor=self._execute
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "TEST_ENV\Lib\site-packages\django\db\backends\utils.py", line 92, in _execute_with_wrappers
+    return executor(sql, params, many, context)
+  File "TEST_ENV\Lib\site-packages\django\db\backends\utils.py", line 100, in _execute
+    with self.db.wrap_database_errors:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "TEST_ENV\Lib\site-packages\django\db\utils.py", line 94, in __exit__
+    raise dj_exc_value.with_traceback(traceback) from exc_value
+  File "TEST_ENV\Lib\site-packages\django\db\backends\utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "TEST_ENV\Lib\site-packages\django\db\backends\sqlite3\base.py", line 359, in execute
+    return super().execute(query, params)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^
+django.db.utils.IntegrityError: UNIQUE constraint failed: gift_vouchers.order_id
+
+======================================================================
+ERROR: test_receipt_contains_cardholder_buyer_referrer_telegram_ids_and_plan (apps.bot.test_receipt_display_20261024.ReceiptAndFormattingTests.test_receipt_contains_cardholder_buyer_referrer_telegram_ids_and_plan)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "PROJECT\apps\bot\test_receipt_display_20261024.py", line 52, in test_receipt_contains_cardholder_buyer_referrer_telegram_ids_and_plan
+    self.assertTrue(async_to_sync(handler._notify_admin_receipt)(order, payment, "photo-file"))
+                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "TEST_ENV\Lib\site-packages\asgiref\sync.py", line 325, in __call__
+    return call_result.result()
+           ~~~~~~~~~~~~~~~~~~^^
+  File "C:\Users\pro\Documents\Codex\2026-12-02\new-chat-2\work\python\cpython-3.14-windows-x86_64-none\Lib\concurrent\futures\_base.py", line 447, in result
+    return self.__get_result()
+           ~~~~~~~~~~~~~~~~~^^
+  File "C:\Users\pro\Documents\Codex\2026-12-02\new-chat-2\work\python\cpython-3.14-windows-x86_64-none\Lib\concurrent\futures\_base.py", line 396, in __get_result
+    raise self._exception
+  File "TEST_ENV\Lib\site-packages\asgiref\sync.py", line 365, in main_wrap
+    result = await awaitable
+             ^^^^^^^^^^^^^^^
+  File "PROJECT\apps\bot\handlers\purchase.py", line 1384, in _notify_admin_receipt
+    payment.pk,
+    ^^^^^^^^^^
+AttributeError: 'types.SimpleNamespace' object has no attribute 'pk'
+
+======================================================================
+ERROR: test_account_delivery_has_rename_navigation_and_v2ray_link_only_here (apps.bot.test_subscription_delivery_oct24.ConnectixDeliveryTests.test_account_delivery_has_rename_navigation_and_v2ray_link_only_here)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "PROJECT\apps\bot\test_subscription_delivery_oct24.py", line 41, in test_account_delivery_has_rename_navigation_and_v2ray_link_only_here
+    async_to_sync(handler.send_connectix_config)(callback, subscription, None)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "TEST_ENV\Lib\site-packages\asgiref\sync.py", line 325, in __call__
+    return call_result.result()
+           ~~~~~~~~~~~~~~~~~~^^
+  File "C:\Users\pro\Documents\Codex\2026-12-02\new-chat-2\work\python\cpython-3.14-windows-x86_64-none\Lib\concurrent\futures\_base.py", line 447, in result
+    return self.__get_result()
+           ~~~~~~~~~~~~~~~~~^^
+  File "C:\Users\pro\Documents\Codex\2026-12-02\new-chat-2\work\python\cpython-3.14-windows-x86_64-none\Lib\concurrent\futures\_base.py", line 396, in __get_result
+    raise self._exception
+  File "TEST_ENV\Lib\site-packages\asgiref\sync.py", line 365, in main_wrap
+    result = await awaitable
+             ^^^^^^^^^^^^^^^
+  File "PROJECT\apps\bot\handlers\subscriptions.py", line 507, in send_connectix_config
+    text = connectix_account_message(subscription, subscription_url=subscription_url)
+  File "PROJECT\apps\subscriptions\presentation.py", line 87, in connectix_account_message
+    f"\U0001fa7a \u0646\u0648\u0639 \u0633\u0631\u0648\u06cc\u0633: {escape(subscription_service_label(subscription))}",
+                            ~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^
+  File "PROJECT\apps\subscriptions\presentation.py", line 113, in subscription_service_label
+    if subscription.plan_id:
+       ^^^^^^^^^^^^^^^^^^^^
+AttributeError: 'types.SimpleNamespace' object has no attribute 'plan_id'
+
+======================================================================
+FAIL: test_brand_manager_cannot_delete_customer_from_other_brand (apps.accounts.test_admin_delete.AdminHardDeleteTests.test_brand_manager_cannot_delete_customer_from_other_brand)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "PROJECT\apps\accounts\test_admin_delete.py", line 128, in test_brand_manager_cannot_delete_customer_from_other_brand
+    self.assertEqual(response.status_code, 404)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 302 != 404
+
+======================================================================
+FAIL: test_all_plans_separates_volumetric_unlimited_and_time (apps.bot.test_plan_picker.PlanPickerTests.test_all_plans_separates_volumetric_unlimited_and_time)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "PROJECT\apps\bot\test_plan_picker.py", line 123, in test_all_plans_separates_volumetric_unlimited_and_time
+    self.assertTrue(any("\u062d\u062c\u0645\u06cc" in name for name in labels))
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: False is not true
+
+======================================================================
+FAIL: test_catalog_hides_archived_and_admin_hidden_and_sorts_by_admin_order (apps.bot.test_plan_picker.PlanPickerTests.test_catalog_hides_archived_and_admin_hidden_and_sorts_by_admin_order)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "PROJECT\apps\bot\test_plan_picker.py", line 193, in test_catalog_hides_archived_and_admin_hidden_and_sorts_by_admin_order
+    self.assertEqual([b.callback_data for b in self.buttons() if b.callback_data.startswith("select_plan_")],
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                     [f"select_plan_{first.pk}"])
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Lists differ: ['select_plan_2'] != ['select_plan_1']
+
+First differing element 0:
+'select_plan_2'
+'select_plan_1'
+
+- ['select_plan_2']
+?               ^
+
++ ['select_plan_1']
+?               ^
+
+
+======================================================================
+FAIL: test_gift_days_appear_in_volume_and_unlimited_buttons (apps.bot.test_plan_picker.PlanPickerTests.test_gift_days_appear_in_volume_and_unlimited_buttons)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "PROJECT\apps\bot\test_plan_picker.py", line 232, in test_gift_days_appear_in_volume_and_unlimited_buttons
+    self.assertTrue(any("+\u06f3\u0631\u0648\u0632 \u0647\u062f\u06cc\u0647" in b.text for b in self.buttons()))
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: False is not true
+
+======================================================================
+FAIL: test_highest_available_range_offers_matching_unlimited (apps.bot.test_plan_picker.PlanPickerTests.test_highest_available_range_offers_matching_unlimited)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "PROJECT\apps\bot\test_plan_picker.py", line 176, in test_highest_available_range_offers_matching_unlimited
+    self.assertEqual(visible, [f"select_plan_{one_month.pk}", f"select_plan_{unlimited.pk}"])
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Lists differ: [] != ['select_plan_1', 'select_plan_2']
+
+Second list contains 2 additional elements.
+First extra element 0:
+'select_plan_1'
+
+- []
++ ['select_plan_1', 'select_plan_2']
+
+======================================================================
+FAIL: test_initial_duration_and_users_come_before_ranges (apps.bot.test_plan_picker.PlanPickerTests.test_initial_duration_and_users_come_before_ranges)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "TEST_ENV\Lib\site-packages\django\test\utils.py", line 458, in inner
+    return func(*args, **kwargs)
+  File "PROJECT\apps\bot\test_plan_picker.py", line 86, in test_initial_duration_and_users_come_before_ranges
+    self.assertEqual([b.callback_data.endswith(":range:b") for b in self.buttons()].count(True), 1)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0 != 1
+
+======================================================================
+FAIL: test_royal_volume_minimum_varies_by_duration (apps.bot.test_plan_picker.PlanPickerTests.test_royal_volume_minimum_varies_by_duration)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "TEST_ENV\Lib\site-packages\django\test\utils.py", line 458, in inner
+    return func(*args, **kwargs)
+  File "PROJECT\apps\bot\test_plan_picker.py", line 111, in test_royal_volume_minimum_varies_by_duration
+    self.assertEqual(selected, [f"select_plan_{expected.pk}"])
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Lists differ: [] != ['select_plan_2']
+
+Second list contains 1 additional elements.
+First extra element 0:
+'select_plan_2'
+
+- []
++ ['select_plan_2']
+
+======================================================================
+FAIL: test_existing_users_remain_unrestricted_and_setting_is_fresh (apps.bot.test_registration.RegistrationFlowTests.test_existing_users_remain_unrestricted_and_setting_is_fresh)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "PROJECT\apps\bot\test_registration.py", line 277, in test_existing_users_remain_unrestricted_and_setting_is_fresh
+    self.assertEqual(
+    ~~~~~~~~~~~~~~~~^
+        BotState.objects.get(user__telegram_id=2).current_state, "main_menu"
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+AssertionError: 'profile_setup' != 'main_menu'
+- profile_setup
++ main_menu
+
+
+======================================================================
+FAIL: test_main_menu_has_no_auto_explanation (apps.bot.test_registration.RegistrationFlowTests.test_main_menu_has_no_auto_explanation)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "PROJECT\apps\bot\test_registration.py", line 207, in test_main_menu_has_no_auto_explanation
+    self.assertIn("\U0001f3e0 \u0645\u0646\u0648\u06cc \u0627\u0635\u0644\u06cc", sent_texts[0])
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: '\U0001f3e0 \u0645\u0646\u0648\u06cc \u0627\u0635\u0644\u06cc' not found in 'Welcome to our VPN service!'
+
+======================================================================
+FAIL: test_onboarding_contact_only_accepts_own_number (apps.bot.test_registration.RegistrationFlowTests.test_onboarding_contact_only_accepts_own_number)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "PROJECT\apps\bot\test_registration.py", line 367, in test_onboarding_contact_only_accepts_own_number
+    self.assertEqual(BotState.objects.get(user=user).state_data["step"], "phone")
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 'device' != 'phone'
+- device
++ phone
+
+
+======================================================================
+FAIL: test_onboarding_persian_phone_and_old_keyboards_are_retired (apps.bot.test_registration.RegistrationFlowTests.test_onboarding_persian_phone_and_old_keyboards_are_retired)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "PROJECT\apps\bot\test_registration.py", line 310, in test_onboarding_persian_phone_and_old_keyboards_are_retired
+    self.assertEqual(user.phone_number, "09123456789")
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: None != '09123456789'
+
+======================================================================
+FAIL: test_plan_copy_order_and_service_grid (apps.bot.test_registration.RegistrationFlowTests.test_plan_copy_order_and_service_grid)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "PROJECT\apps\bot\test_registration.py", line 387, in test_plan_copy_order_and_service_grid
+    self.assertIn(
+    ~~~~~~~~~~~~~^
+        "\U0001f4cb <b>\u0646\u0627\u0645 \u067e\u0644\u0646:</b>\n<code>(1x) Unlimited-2M + 5D &lt;test&gt;</code>",
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        rendered,
+        ^^^^^^^^^
+    )
+    ^
+AssertionError: '\U0001f4cb <b>\u0646\u0627\u0645 \u067e\u0644\u0646:</b>\n<code>(1x) Unlimited-2M + 5D &lt;test&gt;</code>' not found in '\U0001f6d2 <b>\u0633\u0631\u0648\u06cc\u0633 \u0646\u0631\u0645\u0627\u0644</b>\n\U0001f4cb \U0001f489\u0646\u0627\u0645\u062d\u062f\u0648\u062f \U0001f464\u06f1\u06a9\u0627\u0631\u0628\u0631 +\u06f5\u0631\u0648\u0632 \u0647\u062f\u06cc\u0647\n\n\U0001f4b3 <b>\u0645\u0628\u0644\u063a \u067e\u0631\u062f\u0627\u062e\u062a\u06cc \u0634\u0645\u0627:</b> $2400000.00\n\U0001f4b0 \u0642\u06cc\u0645\u062a \u0628\u062f\u0648\u0646 \u0627\u062d\u062a\u0633\u0627\u0628 \u0627\u0645\u062a\u06cc\u0627\u0632\u0627\u062a \u0646\u0642\u062f: $2400000.00'
+
+======================================================================
+FAIL: test_cannot_show_another_users_subscription (apps.bot.test_renewal_pagination.RenewalPaginationTests.test_cannot_show_another_users_subscription)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "PROJECT\apps\bot\test_renewal_pagination.py", line 103, in test_cannot_show_another_users_subscription
+    self.callback.answer.assert_awaited_once_with("\u274c \u0627\u0634\u062a\u0631\u0627\u06a9 \u06cc\u0627\u0641\u062a \u0646\u0634\u062f.", show_alert=True)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\pro\Documents\Codex\2026-12-02\new-chat-2\work\python\cpython-3.14-windows-x86_64-none\Lib\unittest\mock.py", line 2405, in assert_awaited_once_with
+    return self.assert_awaited_with(*args, **kwargs)
+           ~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "C:\Users\pro\Documents\Codex\2026-12-02\new-chat-2\work\python\cpython-3.14-windows-x86_64-none\Lib\unittest\mock.py", line 2394, in assert_awaited_with
+    raise AssertionError(_error_message()) from cause
+AssertionError: expected await not found.
+Expected: answer('\u274c \u0627\u0634\u062a\u0631\u0627\u06a9 \u06cc\u0627\u0641\u062a \u0646\u0634\u062f.', show_alert=True)
+  Actual: answer('\u0627\u0634\u062a\u0631\u0627\u06a9 \u06cc\u0627\u0641\u062a \u0646\u0634\u062f.', show_alert=True)
+
+======================================================================
+FAIL: test_large_catalog_is_paginated_and_current_plan_first (apps.bot.test_renewal_pagination.RenewalPaginationTests.test_large_catalog_is_paginated_and_current_plan_first)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "PROJECT\apps\bot\test_renewal_pagination.py", line 75, in test_large_catalog_is_paginated_and_current_plan_first
+    self.assertIn("\u0635\u0641\u062d\u0647 1 \u0627\u0632 18", text)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: '\u0635\u0641\u062d\u0647 1 \u0627\u0632 18' not found in '\U0001f504 <b>\u062a\u0645\u062f\u06cc\u062f \u0627\u0634\u062a\u0631\u0627\u06a9</b>\n\n\u0647\u0645\u06cc\u0634\u0647 \u0642\u0628\u0644 \u0627\u0632 \u0627\u062a\u0645\u0627\u0645 \u062a\u0627\u06cc\u0645 \u06cc\u0627 \u062d\u062c\u0645 \u0627\u0634\u062a\u0631\u0627\u06a9 \u0627\u0642\u062f\u0627\u0645 \u0628\u0647 \u062a\u0645\u062f\u06cc\u062f \u06a9\u0646\u06cc\u062f \u062a\u0627 \u0627\u0634\u062a\u0631\u0627\u06a9 \u0628\u0639\u062f\u06cc \u0628\u0631\u0627\u06cc\u062a\u0627\u0646 \u0631\u0632\u0631\u0648 \u0634\u0648\u062f.\n\n\u0627\u0632 \u0627\u0645\u062a\u06cc\u0627\u0632\u0627\u062a \u0646\u0642\u062f \u062e\u0648\u062f \u0628\u0631\u0627\u06cc \u062e\u0631\u06cc\u062f \u0648 \u062a\u0645\u062f\u06cc\u062f \u0622\u0632\u0627\u062f\u0627\u0646\u0647\u200c\u062a\u0631 \u0627\u0634\u062a\u0631\u0627\u06a9 \u062e\u0648\u062f \u0627\u0633\u062a\u0641\u0627\u062f\u0647 \u06a9\u0646\u06cc\u062f.'
+
+======================================================================
+FAIL: test_navigation_reaches_every_plan_and_clamps_out_of_range_page (apps.bot.test_renewal_pagination.RenewalPaginationTests.test_navigation_reaches_every_plan_and_clamps_out_of_range_page)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "PROJECT\apps\bot\test_renewal_pagination.py", line 87, in test_navigation_reaches_every_plan_and_clamps_out_of_range_page
+    self.assertIn(f"\u0635\u0641\u062d\u0647 {page} \u0627\u0632 18", text)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: '\u0635\u0641\u062d\u0647 1 \u0627\u0632 18' not found in '\U0001f504 <b>\u062a\u0645\u062f\u06cc\u062f \u0627\u0634\u062a\u0631\u0627\u06a9</b>\n\n\u0647\u0645\u06cc\u0634\u0647 \u0642\u0628\u0644 \u0627\u0632 \u0627\u062a\u0645\u0627\u0645 \u062a\u0627\u06cc\u0645 \u06cc\u0627 \u062d\u062c\u0645 \u0627\u0634\u062a\u0631\u0627\u06a9 \u0627\u0642\u062f\u0627\u0645 \u0628\u0647 \u062a\u0645\u062f\u06cc\u062f \u06a9\u0646\u06cc\u062f \u062a\u0627 \u0627\u0634\u062a\u0631\u0627\u06a9 \u0628\u0639\u062f\u06cc \u0628\u0631\u0627\u06cc\u062a\u0627\u0646 \u0631\u0632\u0631\u0648 \u0634\u0648\u062f.\n\n\u0627\u0632 \u0627\u0645\u062a\u06cc\u0627\u0632\u0627\u062a \u0646\u0642\u062f \u062e\u0648\u062f \u0628\u0631\u0627\u06cc \u062e\u0631\u06cc\u062f \u0648 \u062a\u0645\u062f\u06cc\u062f \u0622\u0632\u0627\u062f\u0627\u0646\u0647\u200c\u062a\u0631 \u0627\u0634\u062a\u0631\u0627\u06a9 \u062e\u0648\u062f \u0627\u0633\u062a\u0641\u0627\u062f\u0647 \u06a9\u0646\u06cc\u062f.'
+
+======================================================================
+FAIL: test_spent_points_excludes_earned_pending_and_other_users (apps.bot.test_requested_flows.RequestedBotFlowTests.test_spent_points_excludes_earned_pending_and_other_users)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "PROJECT\apps\bot\test_requested_flows.py", line 193, in test_spent_points_excludes_earned_pending_and_other_users
+    self.assertIn("\u062c\u0645\u0639 \u06a9\u0644 \u062a\u062e\u0641\u06cc\u0641\u0627\u062a \u0646\u0642\u062f\u06cc \u062e\u0631\u062c\u200c\u0634\u062f\u0647:</b> 0 \u062a\u0648\u0645\u0627\u0646", text)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: '\u062c\u0645\u0639 \u06a9\u0644 \u062a\u062e\u0641\u06cc\u0641\u0627\u062a \u0646\u0642\u062f\u06cc \u062e\u0631\u062c\u200c\u0634\u062f\u0647:</b> 0 \u062a\u0648\u0645\u0627\u0646' not found in '\n\U0001f3c5 <b>\u0645\u062f\u0631\u06a9 \u067e\u0632\u0634\u06a9\u06cc \u0648 \u0627\u0645\u062a\u06cc\u0627\u0632\u0627\u062a</b>\n\n\U0001f4e6 <b>\u062c\u0639\u0628\u0647 \u0642\u0631\u0635\u200c\u0647\u0627</b>\n� \u062a\u0639\u062f\u0627\u062f \u0642\u0631\u0635 \u0644\u0627\u0632\u0645 \u0628\u0631\u0627\u06cc \u0646\u0642\u062f \u0634\u062f\u0646 \u06a9\u0627\u0645\u0644 \u0627\u0645\u062a\u06cc\u0627\u0632: 2\n� \u0627\u0645\u062a\u06cc\u0627\u0632 \u0646\u0642\u062f: $0\n\n\u062c\u0645\u0639 \u0627\u0631\u0632\u0634 \u0647\u0631 \u06f3 \u0642\u0631\u0635 = \u06cc\u06a9 \u0627\u0645\u062a\u06cc\u0627\u0632 \u0646\u0642\u062f\u06cc\n\n\U0001fa7a <b>\u0645\u062f\u0631\u06a9 \u067e\u0632\u0634\u06a9\u06cc:</b> \u062f\u0631 \u062d\u0627\u0644 \u062a\u0639\u06cc\u06cc\u0646\n\u0628\u0627 \u0641\u0639\u0627\u0644\u06cc\u062a \u0628\u06cc\u0634\u062a\u0631 \u062f\u0631 \u0627\u06cc\u0646 \u0633\u06cc\u0633\u062a\u0645 \u0627\u0639\u062a\u0628\u0627\u0631 \u0648 \u062c\u0627\u06cc\u06af\u0627\u0647 \u0634\u0645\u0627 \u062f\u0631 \u0627\u06cc\u0646 \u062c\u0627\u0645\u0639\u0647 \u067e\u0632\u0634\u06a9\u06cc \u0627\u0631\u062a\u0642\u0627 \u0645\u06cc\u200c\u06cc\u0627\u0628\u062f \u0648 \u0627\u0632 \u0645\u0632\u0627\u06cc\u0627\u06cc \u0628\u06cc\u0634\u062a\u0631\u06cc \u0628\u0647\u0631\u0647\u200c\u0645\u0646\u062f \u062e\u0648\u0627\u0647\u06cc\u062f \u0634\u062f.\n\n\U0001f9fe <b>\u062c\u0645\u0639 \u06a9\u0644 \u062a\u062e\u0641\u06cc\u0641\u0627\u062a \u0646\u0642\u062f\u06cc \u062e\u0631\u062c\u200c\u0634\u062f\u0647:</b> $0\n        '
+
+======================================================================
+FAIL: test_only_total_usage_shown_without_scientific_notation (apps.bot.test_rollout_20261022.SubscriptionDetailAndAccountTests.test_only_total_usage_shown_without_scientific_notation)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "PROJECT\apps\bot\test_rollout_20261022.py", line 258, in test_only_total_usage_shown_without_scientific_notation
+    self.assertIn("30 \u06af\u06cc\u06af\u0627\u0628\u0627\u06cc\u062a", text)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^
+AssertionError: '30 \u06af\u06cc\u06af\u0627\u0628\u0627\u06cc\u062a' not found in '\U0001f4f1 <b>\u0627\u0634\u062a\u0631\u0627\u06a9\u200c\u0647\u0627\u06cc \u0645\u0646</b>'
+
+======================================================================
+FAIL: test_import_selection_purchase_payment_activation_and_delivery (apps.bot.tests.BotConnectixFlowTests.test_import_selection_purchase_payment_activation_and_delivery)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "PROJECT\apps\bot\tests.py", line 236, in test_import_selection_purchase_payment_activation_and_delivery
+    async_to_sync(choose)()
+    ~~~~~~~~~~~~~~~~~~~~~^^
+  File "TEST_ENV\Lib\site-packages\asgiref\sync.py", line 325, in __call__
+    return call_result.result()
+           ~~~~~~~~~~~~~~~~~~^^
+  File "C:\Users\pro\Documents\Codex\2026-12-02\new-chat-2\work\python\cpython-3.14-windows-x86_64-none\Lib\concurrent\futures\_base.py", line 447, in result
+    return self.__get_result()
+           ~~~~~~~~~~~~~~~~~^^
+  File "C:\Users\pro\Documents\Codex\2026-12-02\new-chat-2\work\python\cpython-3.14-windows-x86_64-none\Lib\concurrent\futures\_base.py", line 396, in __get_result
+    raise self._exception
+  File "TEST_ENV\Lib\site-packages\asgiref\sync.py", line 365, in main_wrap
+    result = await awaitable
+             ^^^^^^^^^^^^^^^
+  File "PROJECT\apps\bot\tests.py", line 229, in choose
+    self.assertIn(
+    ~~~~~~~~~~~~~^
+        "payment_card_transfer_",
+        ^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<2 lines>...
+        .callback_data,
+        ^^^^^^^^^^^^^^^
+    )
+    ^
+AssertionError: 'payment_card_transfer_' not found in 'purchase_coupon_d3c22350-4abe-4893-b530-0ed23038d628'
+
+======================================================================
+FAIL: test_claiming_prepared_gift_keeps_same_account (apps.orders.test_checkout_links.CheckoutLinksTests.test_claiming_prepared_gift_keeps_same_account)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "PROJECT\apps\orders\test_checkout_links.py", line 140, in test_claiming_prepared_gift_keeps_same_account
+    self.assertEqual(subscription.owner_id, self.existing.pk)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 1 != 2
+
+======================================================================
+FAIL: test_existing_member_claims_gift_without_becoming_a_new_referral (apps.orders.test_checkout_links.CheckoutLinksTests.test_existing_member_claims_gift_without_becoming_a_new_referral)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "PROJECT\apps\orders\test_checkout_links.py", line 153, in test_existing_member_claims_gift_without_becoming_a_new_referral
+    self.assertEqual(order.recipient_id, self.existing.pk)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: None != 2
+
+======================================================================
+FAIL: test_new_member_claims_and_counts_as_buyer_invite (apps.orders.test_checkout_links.CheckoutLinksTests.test_new_member_claims_and_counts_as_buyer_invite)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "PROJECT\apps\orders\test_checkout_links.py", line 178, in test_new_member_claims_and_counts_as_buyer_invite
+    self.assertEqual(newbie.referred_by_id, self.buyer.pk)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: None != 1
+
+======================================================================
+FAIL: test_unclaimed_reminder_does_not_repeat_after_gift_link_was_used (apps.orders.test_checkout_links.CheckoutLinksTests.test_unclaimed_reminder_does_not_repeat_after_gift_link_was_used)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "PROJECT\apps\orders\test_checkout_links.py", line 198, in test_unclaimed_reminder_does_not_repeat_after_gift_link_was_used
+    self.assertEqual(remind_unclaimed_paid_gifts.run(), 1)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0 != 1
+
+======================================================================
+FAIL: test_gift_default_is_48_hours (apps.orders.test_checkout_selection_oct25.CheckoutSelectionTests.test_gift_default_is_48_hours)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "PROJECT\apps\orders\test_checkout_selection_oct25.py", line 173, in test_gift_default_is_48_hours
+    self.assertEqual(self.brand.gift_expiry_hours, 48)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 72 != 48
+
+======================================================================
+FAIL: test_paid_gift_notice_is_transactional_even_when_marketing_opted_out (apps.referrals.test_campaign_rollout_20261024.CampaignRolloutTests.test_paid_gift_notice_is_transactional_even_when_marketing_opted_out)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "PROJECT\apps\referrals\test_campaign_rollout_20261024.py", line 252, in test_paid_gift_notice_is_transactional_even_when_marketing_opted_out
+    self.assertTrue(deliver_gamification_notification.run(notification.pk))
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: False is not true
+
+======================================================================
+FAIL: test_telegram_delivery_marks_sent_only_after_success (apps.referrals.test_purchase_notifications.ReferrerPurchaseNotificationTests.test_telegram_delivery_marks_sent_only_after_success)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "PROJECT\apps\referrals\test_purchase_notifications.py", line 141, in test_telegram_delivery_marks_sent_only_after_success
+    self.assertTrue(deliver_gamification_notification.run(notice.pk))
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: False is not true
+
+======================================================================
+FAIL: test_royal_unlimited_uses_default_eight_percent_for_every_user_duration (apps.referrals.tests.ReferralCashPointTests.test_royal_unlimited_uses_default_eight_percent_for_every_user_duration) (users=1, months=1)
+Real confirmed-purchase award, not only a display/helper test.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "PROJECT\apps\referrals\tests.py", line 345, in test_royal_unlimited_uses_default_eight_percent_for_every_user_duration
+    self.assertIn("8%", reward.notes)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^
+AssertionError: '8%' not found in 'One direct-referral point; 8.00% of the confirmed purchase.'
+
+======================================================================
+FAIL: test_royal_unlimited_uses_default_eight_percent_for_every_user_duration (apps.referrals.tests.ReferralCashPointTests.test_royal_unlimited_uses_default_eight_percent_for_every_user_duration) (users=2, months=2)
+Real confirmed-purchase award, not only a display/helper test.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "PROJECT\apps\referrals\tests.py", line 345, in test_royal_unlimited_uses_default_eight_percent_for_every_user_duration
+    self.assertIn("8%", reward.notes)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^
+AssertionError: '8%' not found in 'One direct-referral point; 8.00% of the confirmed purchase.'
+
+======================================================================
+FAIL: test_royal_unlimited_uses_default_eight_percent_for_every_user_duration (apps.referrals.tests.ReferralCashPointTests.test_royal_unlimited_uses_default_eight_percent_for_every_user_duration) (users=3, months=3)
+Real confirmed-purchase award, not only a display/helper test.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "PROJECT\apps\referrals\tests.py", line 345, in test_royal_unlimited_uses_default_eight_percent_for_every_user_duration
+    self.assertIn("8%", reward.notes)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^
+AssertionError: '8%' not found in 'One direct-referral point; 8.00% of the confirmed purchase.'
+
+======================================================================
+FAIL: test_royal_unlimited_uses_default_eight_percent_for_every_user_duration (apps.referrals.tests.ReferralCashPointTests.test_royal_unlimited_uses_default_eight_percent_for_every_user_duration) (users=4, months=1)
+Real confirmed-purchase award, not only a display/helper test.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "PROJECT\apps\referrals\tests.py", line 345, in test_royal_unlimited_uses_default_eight_percent_for_every_user_duration
+    self.assertIn("8%", reward.notes)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^
+AssertionError: '8%' not found in 'One direct-referral point; 8.00% of the confirmed purchase.'
+
+======================================================================
+FAIL: test_royal_unlimited_uses_service_rate_without_hardcoded_four_percent (apps.referrals.tests.ReferralCashPointTests.test_royal_unlimited_uses_service_rate_without_hardcoded_four_percent)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "PROJECT\apps\referrals\tests.py", line 353, in test_royal_unlimited_uses_service_rate_without_hardcoded_four_percent
+    self.assertEqual(effective_reward_percent(payment.order, Decimal("13")), Decimal("8"))
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Decimal('13') != Decimal('8')
+
+======================================================================
+FAIL: test_success_notification_omits_link_and_provides_config_and_naming_actions (apps.subscriptions.tests.ProvisioningDeliveryTests.test_success_notification_omits_link_and_provides_config_and_naming_actions)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "PROJECT\apps\subscriptions\tests.py", line 299, in test_success_notification_omits_link_and_provides_config_and_naming_actions
+    self.assertTrue(provision_paid_order.run(self.order.pk))
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: False is not true
+
+======================================================================
+FAIL: test_registration_prompt_does_not_show_status_checklist (apps.bot.test_receipt_display_20261024.ReceiptAndFormattingTests.test_registration_prompt_does_not_show_status_checklist)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "PROJECT\apps\bot\test_receipt_display_20261024.py", line 78, in test_registration_prompt_does_not_show_status_checklist
+    async_to_sync(handler.show_profile_setup)(1, SimpleNamespace(pk=2))
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "TEST_ENV\Lib\site-packages\asgiref\sync.py", line 325, in __call__
+    return call_result.result()
+           ~~~~~~~~~~~~~~~~~~^^
+  File "C:\Users\pro\Documents\Codex\2026-12-02\new-chat-2\work\python\cpython-3.14-windows-x86_64-none\Lib\concurrent\futures\_base.py", line 447, in result
+    return self.__get_result()
+           ~~~~~~~~~~~~~~~~~^^
+  File "C:\Users\pro\Documents\Codex\2026-12-02\new-chat-2\work\python\cpython-3.14-windows-x86_64-none\Lib\concurrent\futures\_base.py", line 396, in __get_result
+    raise self._exception
+  File "TEST_ENV\Lib\site-packages\asgiref\sync.py", line 365, in main_wrap
+    result = await awaitable
+             ^^^^^^^^^^^^^^^
+  File "PROJECT\apps\bot\handlers\start.py", line 243, in show_profile_setup
+    pills = await pill_progress(user_id=user.pk, brand_id=self.brand.pk)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "PROJECT\apps\referrals\selectors.py", line 76, in pill_progress
+    result = await ReferralReward.objects.filter(
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<3 lines>...
+    ).aaggregate(total=Sum("amount"))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "TEST_ENV\Lib\site-packages\django\db\models\query.py", line 597, in aaggregate
+    return await sync_to_async(self.aggregate)(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "TEST_ENV\Lib\site-packages\asgiref\sync.py", line 506, in __call__
+    ret = await asyncio.shield(exec_coro)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "TEST_ENV\Lib\site-packages\asgiref\current_thread_executor.py", line 40, in run
+    result = self.fn(*self.args, **self.kwargs)
+  File "TEST_ENV\Lib\site-packages\asgiref\sync.py", line 561, in thread_handler
+    return func(*args, **kwargs)
+  File "TEST_ENV\Lib\site-packages\django\db\models\query.py", line 594, in aggregate
+    return self.query.chain().get_aggregation(self.db, kwargs)
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "TEST_ENV\Lib\site-packages\django\db\models\sql\query.py", line 638, in get_aggregation
+    result = compiler.execute_sql(SINGLE)
+  File "TEST_ENV\Lib\site-packages\django\db\models\sql\compiler.py", line 1622, in execute_sql
+    cursor = self.connection.cursor()
+  File "TEST_ENV\Lib\site-packages\django\test\testcases.py", line 192, in __call__
+    raise DatabaseOperationForbidden(self.message)
+django.test.testcases.DatabaseOperationForbidden: Database queries to 'default' are not allowed in SimpleTestCase subclasses. Either subclass TestCase or TransactionTestCase to ensure proper test isolation or add 'default' to apps.bot.test_receipt_display_20261024.ReceiptAndFormattingTests.databases to silence this failure.
+
+----------------------------------------------------------------------
+Ran 326 tests in 17.531s
+
+FAILED (failures=32, errors=13)
+Destroying test database for alias 'default'...
+
+Found 326 test(s).
+System check identified no issues (0 silenced).
+Configured default-rewards-d32cc0a2: Profitable reward plan (USD) earns points; 10 completed points redeem this plan.
+Configured default-rewards-d32cc0a2: Profitable reward plan (USD) earns points; 10.00000000 completed points redeem this plan.

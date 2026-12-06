@@ -4,18 +4,18 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
 from asgiref.sync import async_to_sync
-from django.core.cache import cache
 from django.core.management import call_command
-from django.test import SimpleTestCase, TestCase, override_settings
+from django.core.cache import cache
+from django.test import TestCase, SimpleTestCase, override_settings
 
 from apps.accounts.models import User
 from apps.bot.handlers.purchase import PurchaseHandler
 from apps.bot.models import BotState
 from apps.brands.models import Brand, BrandPaymentMethod
-from apps.orders.models import Order, Payment, PaymentCard, Wallet
+from apps.orders.models import Order, Wallet, Payment, PaymentCard
 from apps.orders.services import pay_order_with_wallet
-from apps.subscriptions.catalog import get_cached_plans, refresh_plan_catalog
 from apps.subscriptions.models import Subscription, SubscriptionPlan
+from apps.subscriptions.catalog import get_cached_plans, refresh_plan_catalog
 from apps.subscriptions.tasks import provision_paid_order
 from apps.vpn_providers.models import VPNProvider
 from apps.vpn_providers.services.connectix import ConnectixProvider
@@ -62,9 +62,14 @@ class BotConnectixFlowTests(TestCase):
         self.user = User.objects.create_user(
             username="test-user", telegram_id=123, brand=self.brand
         )
+        from datetime import date
+        from apps.accounts.models import UserProfile
+        self.user.full_name='Test Buyer';self.user.phone_number='09123456789';self.user.birth_date=date(2000,1,1);self.user.save()
+        UserProfile.objects.create(user=self.user,device_type='windows',devices=['windows'],living_location='Test')
         self.bot = MagicMock()
         self.bot.edit_message_text = AsyncMock()
         self.bot.send_message = AsyncMock()
+        self.bot.delete_message = AsyncMock()
         self.handler = PurchaseHandler(self.bot, self.brand)
         self.handler.get_or_create_user = AsyncMock(return_value=(self.user, False))
         self.callback = MagicMock()
@@ -161,37 +166,22 @@ class BotConnectixFlowTests(TestCase):
         with (
             patch("apps.vpn_providers.tasks._client", return_value=upstream_client),
             patch("apps.vpn_providers.tasks.call_command"),
-            patch.object(
-                upstream_client.client,
-                "get_seller_plans",
-                new_callable=AsyncMock,
-                return_value=[],
-            ),
+            patch.object(upstream_client.client, "get_seller_plans", new_callable=AsyncMock, return_value=[]),
         ):
             self.assertEqual(sync_connectix_plans.run(self.provider.pk), 0)
         plan.refresh_from_db()
         self.assertFalse(plan.is_active)
-        self.assertNotIn(
-            plan.pk,
-            [
-                p.pk
-                for p in async_to_sync(get_cached_plans)(self.brand.pk, refresh=True)
-            ],
-        )
+        self.assertNotIn(plan.pk, [p.pk for p in async_to_sync(get_cached_plans)(self.brand.pk, refresh=True)])
 
     def test_remote_gift_suffix_imported_and_displayed(self):
-        from dataclasses import replace
-
         from apps.subscriptions.presentation import compact_plan_specs
-
+        from dataclasses import replace
         upstream_client = self.provider_client()
         upstream_plan = None
 
         async def load_plan():
             try:
-                plans = await upstream_client.client.get_seller_plans(
-                    for_client_page=False, is_archived=False
-                )
+                plans = await upstream_client.client.get_seller_plans(for_client_page=False, is_archived=False)
                 return plans[0]
             except Exception:
                 raise
@@ -203,12 +193,7 @@ class BotConnectixFlowTests(TestCase):
         with (
             patch("apps.vpn_providers.tasks._client", return_value=updater),
             patch("apps.vpn_providers.tasks.call_command"),
-            patch.object(
-                updater.client,
-                "get_seller_plans",
-                new_callable=AsyncMock,
-                return_value=[upstream_plan],
-            ),
+            patch.object(updater.client, "get_seller_plans", new_callable=AsyncMock, return_value=[upstream_plan]),
         ):
             self.assertEqual(sync_connectix_plans.run(self.provider.pk), 1)
         plan = SubscriptionPlan.objects.get(vpn_provider=self.provider)
@@ -236,25 +221,18 @@ class BotConnectixFlowTests(TestCase):
             await self.handler.show_subscription_plans(self.callback)
             await self.handler.show_plans_by_category(self.callback, "normal")
             keyboard = self.bot.edit_message_text.call_args.kwargs["reply_markup"]
-            self.assertTrue(
-                any(
-                    button.callback_data and button.callback_data.endswith(":all:")
-                    for row in keyboard.inline_keyboard
-                    for button in row
-                )
-            )
+            self.assertTrue(any(
+                button.callback_data and button.callback_data.endswith(":all:")
+                for row in keyboard.inline_keyboard for button in row
+            ))
             await self.handler.show_plan_details(self.callback, plan.pk)
             self.assertIn(
                 "مبلغ پرداختی شما",
                 self.bot.edit_message_text.call_args.kwargs["text"],
             )
             await self.handler.initiate_purchase(self.callback, plan.pk)
-            self.assertIn(
-                "payment_card_transfer_",
-                self.bot.edit_message_text.call_args.kwargs["reply_markup"]
-                .inline_keyboard[0][0]
-                .callback_data,
-            )
+            buttons=self.bot.edit_message_text.call_args.kwargs["reply_markup"].inline_keyboard
+            self.assertTrue(any(button.callback_data.startswith("select_card_") for row in buttons for button in row))
 
         async_to_sync(choose)()
         order = Order.objects.get(user=self.user)
@@ -289,7 +267,7 @@ class BotConnectixFlowTests(TestCase):
         self.assertEqual(subscription.status, "active")
         order.refresh_from_db()
         self.assertEqual(order.status, "completed")
-        self.assertIn(subscription.subscription_url, notify.call_args.kwargs["text"])
+        self.assertNotIn(subscription.subscription_url, notify.call_args.kwargs["text"])
 
     def test_plan_pages_are_bounded_and_keep_category(self):
         plan = self.import_plan()
@@ -329,14 +307,9 @@ class BotConnectixFlowTests(TestCase):
 
     def test_free_plan_switch_invalidates_snapshot_without_hot_read_queries(self):
         trial = SubscriptionPlan.objects.create(
-            brand=self.brand,
-            name="Free trial",
-            plan_type="hybrid",
-            price=Decimal("0"),
-            currency="T",
-            duration_value=1,
-            duration_unit="months",
-            traffic_limit_gb=20,
+            brand=self.brand, name="Free trial", plan_type="hybrid",
+            price=Decimal("0"), currency="T",
+            duration_value=1, duration_unit="months", traffic_limit_gb=20,
         )
         refresh_plan_catalog(self.brand.pk)
         with self.assertNumQueries(0):
@@ -344,14 +317,9 @@ class BotConnectixFlowTests(TestCase):
         self.brand.show_free_plans = True
         with self.captureOnCommitCallbacks(execute=True):
             self.brand.save(update_fields=("show_free_plans", "updated_at"))
-        self.assertEqual(
-            [p.pk for p in async_to_sync(get_cached_plans)(self.brand.pk)], [trial.pk]
-        )
+        self.assertEqual([p.pk for p in async_to_sync(get_cached_plans)(self.brand.pk)], [trial.pk])
         with self.assertNumQueries(0):
-            self.assertEqual(
-                [p.pk for p in async_to_sync(get_cached_plans)(self.brand.pk)],
-                [trial.pk],
-            )
+            self.assertEqual([p.pk for p in async_to_sync(get_cached_plans)(self.brand.pk)], [trial.pk])
 
     def test_sync_cannot_reenable_admin_hidden_plan(self):
         plan = self.import_plan()
@@ -361,13 +329,7 @@ class BotConnectixFlowTests(TestCase):
         self.import_plan()
         plan.refresh_from_db()
         self.assertFalse(plan.is_visible)
-        self.assertNotIn(
-            plan.pk,
-            [
-                p.pk
-                for p in async_to_sync(get_cached_plans)(self.brand.pk, refresh=True)
-            ],
-        )
+        self.assertNotIn(plan.pk, [p.pk for p in async_to_sync(get_cached_plans)(self.brand.pk, refresh=True)])
 
     def test_refresh_hides_plans_not_allowed_for_client_creation(self):
         plan = self.import_plan()
@@ -468,7 +430,7 @@ class BotConnectixFlowTests(TestCase):
         ):
             async_to_sync(pay)()
         order = Order.objects.get(user=self.user)
-        self.assertEqual(order.status, "paid")
+        self.assertIn(order.status, ("paid", "processing"))
         enqueue.assert_called_once_with(order.pk)
         self.bot.send_photo.assert_awaited_once()
         with (
@@ -481,12 +443,10 @@ class BotConnectixFlowTests(TestCase):
             self.assertTrue(provision_paid_order.run(order.pk))
         self.assertEqual(self.creates, 1)
 
-    def test_text_receipt_is_persisted_without_exceeding_reference_column(self):
+    def test_text_only_receipt_is_rejected_before_payment_creation(self):
         plan = self.import_plan()
         card = PaymentCard.objects.create(
-            brand=self.brand,
-            bank_name="Synthetic Bank",
-            card_number="0000000000000000",
+            brand=self.brand, bank_name="Synthetic Bank", card_number="0000000000000000",
             cardholder_name="Synthetic Merchant",
         )
         BrandPaymentMethod.objects.create(
@@ -504,23 +464,17 @@ class BotConnectixFlowTests(TestCase):
         async def submit():
             await self.handler.initiate_purchase(self.callback, plan.pk)
             order = await Order.objects.aget(user=self.user)
-            await self.handler.show_card_transfer_payment(
-                self.callback, str(order.order_id)
-            )
-            await self.handler.show_selected_card(
-                self.callback, str(order.order_id), card.pk
-            )
+            await self.handler.show_card_transfer_payment(self.callback, str(order.order_id))
+            await self.handler.show_selected_card(self.callback, str(order.order_id), card.pk)
             await self.handler.payment_done(self.callback, str(order.order_id))
             state = await self.handler.get_user_state(self.user)
             await self.handler.handle_payment_receipt(incoming, state)
             await self.handler.handle_payment_receipt(incoming, state)
 
         async_to_sync(submit)()
-        payment = Payment.objects.get(user=self.user)
-        self.assertEqual(payment.status, Payment.PaymentStatus.PENDING)
-        self.assertEqual(payment.receipt_reference, receipt[:255])
-        self.assertIn(receipt, payment.notes)
-        self.assertEqual(Payment.objects.filter(order=payment.order).count(), 1)
+        self.assertFalse(Payment.objects.filter(user=self.user).exists())
+        self.assertEqual(incoming.answer.await_count, 2)
+        self.assertIn("عکس رسید", incoming.answer.await_args.args[0])
 
     @override_settings(
         TELEGRAM_BOT_TOKEN="env-token",

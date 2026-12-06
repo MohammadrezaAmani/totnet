@@ -3,9 +3,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from decimal import ROUND_DOWN, Decimal, InvalidOperation
 from uuid import UUID
-
+from decimal import Decimal, InvalidOperation, ROUND_DOWN
 from django.db import transaction
 from django.db.models import F, Sum
 from django.utils import timezone
@@ -19,6 +18,7 @@ from apps.orders.models import (
     Wallet,
     WalletTransaction,
 )
+
 from apps.orders.pricing import checkout_rounded_credit
 
 
@@ -65,6 +65,9 @@ def spendable_wallet_balance(wallet):
 
 
 def available_purchase_credit(*, user_id, brand_id, currency):
+    from apps.accounts.models import User
+    if User.objects.filter(pk=user_id,brand_id=brand_id,crypto_only=True).exists():
+        return Decimal("0")
     wallet = Wallet.objects.filter(
         user_id=user_id, brand_id=brand_id, currency=currency
     ).first()
@@ -129,10 +132,14 @@ def pay_order_with_wallet(
     except Order.DoesNotExist as exc:
         raise WalletCheckoutError("Order was not found") from exc
 
-    from apps.orders.renewal import RENEWAL_UNAVAILABLE, is_renewal_order
-
+    if order.user.crypto_only:
+        raise WalletCheckoutError("پرداخت این حساب فقط با کریپتو مجاز است.")
+    from apps.orders.renewal import is_renewal_order, validate_renewal_order, RenewalUnavailable
     if is_renewal_order(order):
-        raise WalletCheckoutError(RENEWAL_UNAVAILABLE)
+        try:
+            validate_renewal_order(order)
+        except RenewalUnavailable as exc:
+            raise WalletCheckoutError(str(exc)) from exc
     confirmed_payments = Payment.objects.filter(
         order=order, status=Payment.PaymentStatus.CONFIRMED
     )
@@ -161,7 +168,6 @@ def pay_order_with_wallet(
     if CardTransferQuote.objects.filter(order=order).exists():
         raise WalletCheckoutError("Card transfer amount already issued")
     from apps.subscriptions.policy import temporary_duration_blocked
-
     if temporary_duration_blocked(order.plan):
         raise WalletCheckoutError("Requested duration is temporarily unavailable")
     try:
@@ -175,9 +181,7 @@ def pay_order_with_wallet(
         raise WalletCheckoutError("Wallet currency does not match order currency")
 
     amount_to_apply = checkout_rounded_credit(
-        spendable_wallet_balance(wallet),
-        order.currency,
-        due=remaining_due,
+        spendable_wallet_balance(wallet), order.currency, due=remaining_due,
     )
     if not allow_partial and amount_to_apply < remaining_due:
         raise WalletCheckoutError("Insufficient wallet balance")
@@ -525,8 +529,7 @@ def confirmed_reward_discounts(*, user_id: int, brand_id: int) -> Decimal:
     if not wallet:
         return Decimal("0")
     transactions = WalletTransaction.objects.filter(
-        wallet=wallet,
-        transaction_type=WalletTransaction.TransactionType.PAYMENT,
+        wallet=wallet, transaction_type=WalletTransaction.TransactionType.PAYMENT,
         metadata__has_key="reward_discount_amount",
     ).values_list("metadata", flat=True)
     by_order = {}
@@ -537,27 +540,19 @@ def confirmed_reward_discounts(*, user_id: int, brand_id: int) -> Decimal:
         try:
             order_id = str(UUID(str(order_id)))
             amount = Decimal(str(meta.get("reward_discount_amount", "0")))
-        except InvalidOperation, ValueError, TypeError:
+        except (InvalidOperation, ValueError, TypeError):
             continue
         if amount > 0 and amount.is_finite():
             by_order[order_id] = by_order.get(order_id, Decimal("0")) + amount
     if not by_order:
         return Decimal("0")
     valid_orders = set(
-        str(order_id)
-        for order_id in Order.objects.filter(
-            order_id__in=list(by_order),
-            user_id=user_id,
-            brand_id=brand_id,
-            status__in=[
-                Order.OrderStatus.PAID,
-                Order.OrderStatus.PROCESSING,
-                Order.OrderStatus.COMPLETED,
-            ],
+        str(order_id) for order_id in Order.objects.filter(
+            order_id__in=list(by_order), user_id=user_id, brand_id=brand_id,
+            status__in=[Order.OrderStatus.PAID, Order.OrderStatus.PROCESSING,
+                        Order.OrderStatus.COMPLETED],
             payments__payment_method=Payment.PaymentMethod.WALLET,
             payments__status=Payment.PaymentStatus.CONFIRMED,
-        )
-        .values_list("order_id", flat=True)
-        .distinct()
+        ).values_list("order_id", flat=True).distinct()
     )
     return sum((by_order[key] for key in valid_orders), Decimal("0"))

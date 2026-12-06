@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import asyncio
 import logging
+import asyncio
 from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import urlsplit
@@ -144,6 +144,7 @@ class ConnectixClient:
     SELLER_PATH = "/v1/seller/seller-data"
     DASHBOARD_PATH = "/v1/seller/dashboard"
     SELLER_PLANS_PATH = "/v1/seller/seller-plans"
+    ADD_PLAN_PATH = "/v1/seller/clients/add-plan"
 
     def __init__(
         self,
@@ -181,8 +182,7 @@ class ConnectixClient:
     async def _login(self) -> None:
         try:
             response = await self._send(
-                "POST",
-                self.LOGIN_PATH,
+                "POST", self.LOGIN_PATH,
                 json={
                     "email": self.username,
                     "password": self._password,
@@ -217,9 +217,7 @@ class ConnectixClient:
         attempts = 3 if method.upper() == "GET" or path == self.LOGIN_PATH else 1
         for attempt in range(attempts):
             try:
-                return await self._client.request(
-                    method, f"{self.base_url}{path}", **kwargs
-                )
+                return await self._client.request(method, f"{self.base_url}{path}", **kwargs)
             except httpx.RequestError:
                 if attempt + 1 == attempts:
                     raise
@@ -267,7 +265,9 @@ class ConnectixClient:
         if response.status_code == 422:
             fields = _validation_error_fields(response)
             detail = f": {', '.join(fields)}" if fields else ""
-            raise ConnectixValidationError(f"Connectix rejected request fields{detail}")
+            raise ConnectixValidationError(
+                f"Connectix rejected request fields{detail}"
+            )
         if response.status_code == 429:
             raise ConnectixUpstreamError("Connectix rate limit was reached")
         if response.status_code >= 500:
@@ -439,6 +439,19 @@ class ConnectixClient:
                 break
             page_number += 1
         raise ConnectixNotFoundError("Created client was not found in the client list")
+
+    async def add_plan(self, *, client_id: str, plan_id: str) -> dict[str, Any]:
+        """Submit a plan to an existing account once; the caller owns retries."""
+        if not client_id or not plan_id:
+            raise ConnectixValidationError("Remote client and plan IDs are required")
+        result = await self._request_json(
+            "POST", self.ADD_PLAN_PATH,
+            json_body={"id": client_id, "plan_id": plan_id},
+            retry_auth=False,
+        )
+        if result.get("success") is False or result.get("status") in ("error", "failed"):
+            raise ConnectixValidationError("Connectix rejected the plan addition")
+        return result
 
     async def create_client(self, payload: dict[str, Any]) -> str:
         """Create once. This operation is intentionally never retried."""

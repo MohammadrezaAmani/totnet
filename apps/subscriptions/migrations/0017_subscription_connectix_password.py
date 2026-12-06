@@ -8,8 +8,6 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name="subscription",
             name="connectix_password",
-            field=models.CharField(
-                max_length=255, blank=True, default="", editable=False
-            ),
+            field=models.CharField(max_length=255, blank=True, default="", editable=False),
         ),
     ]

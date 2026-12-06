@@ -14,6 +14,7 @@ def referral_link_code():
 
 
 class NotificationTrigger(models.TextChoices):
+    SUCCESSFUL_REFERRALS = "successful_referrals", "رسیدن به تعداد معرفی موفق"
     JOINED = "joined", "عضویت در ربات"
     FIRST_PURCHASE = "first_purchase", "اولین خرید کاملاً پرداخت‌شده"
     LAST_PURCHASE = "last_purchase", "هر خرید کاملاً پرداخت‌شده"
@@ -23,23 +24,13 @@ class NotificationTrigger(models.TextChoices):
 
 class ServiceRewardRate(models.Model):
     """Optional brand-scoped rate override for a service category and plan type."""
-
-    brand = models.ForeignKey(
-        "brands.Brand", on_delete=models.CASCADE, related_name="service_reward_rates"
-    )
+    brand = models.ForeignKey("brands.Brand", on_delete=models.CASCADE, related_name="service_reward_rates")
     service_category = models.CharField(
-        max_length=20,
-        choices=[("normal", "Normal"), ("royal", "Royal"), ("iran_ip", "Iran IP")],
+        max_length=20, choices=[("normal", "Normal"), ("royal", "Royal"), ("iran_ip", "Iran IP")]
     )
     plan_type = models.CharField(
-        max_length=20,
-        choices=[
-            ("all", "All plan types"),
-            ("unlimited", "Unlimited"),
-            ("traffic_based", "Traffic"),
-            ("time_based", "Time"),
-            ("hybrid", "Hybrid"),
-        ],
+        max_length=20, choices=[("all", "All plan types"), ("unlimited", "Unlimited"),
+                                ("traffic_based", "Traffic"), ("time_based", "Time"), ("hybrid", "Hybrid")],
         default="all",
     )
     percent = models.DecimalField(max_digits=5, decimal_places=2)
@@ -47,20 +38,12 @@ class ServiceRewardRate(models.Model):
 
     class Meta:
         db_table = "service_reward_rates"
-        constraints = [
-            models.UniqueConstraint(
-                fields=["brand", "service_category", "plan_type"],
-                name="unique_brand_service_reward_rate",
-            )
-        ]
+        constraints = [models.UniqueConstraint(fields=["brand", "service_category", "plan_type"], name="unique_brand_service_reward_rate")]
 
     def clean(self):
         from django.core.exceptions import ValidationError
-
         if self.percent is not None and not 0 < self.percent <= 100:
-            raise ValidationError(
-                {"percent": "درصد باید بیشتر از صفر و حداکثر صد باشد."}
-            )
+            raise ValidationError({"percent": "درصد باید بیشتر از صفر و حداکثر صد باشد."})
 
 
 class ReferralProgram(models.Model):
@@ -187,9 +170,9 @@ class ReferralProgram(models.Model):
                 {"lifetime_point_value": "Point value must be positive"}
             )
         if self.is_active and (
-            self.purchase_reward_percent is None
-            or not self.purchase_reward_percent.is_finite()
-            or not 0 < self.purchase_reward_percent <= 100
+            self.purchase_reward_percent is None or
+            not self.purchase_reward_percent.is_finite() or
+            not 0 < self.purchase_reward_percent <= 100
         ):
             raise ValidationError(
                 {
@@ -251,13 +234,11 @@ class ReferralLink(models.Model):
 
     is_active = models.BooleanField(default=True)
 
+    crypto_only = models.BooleanField("فقط پرداخت کریپتو؛ با ارث‌بری به دعوت‌شدگان", default=False)
     campaign_name = models.CharField(max_length=100, null=True, blank=True)
     source = models.CharField(max_length=100, null=True, blank=True)
     welcome_coupon = models.ForeignKey(
-        "orders.Coupon",
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
+        "orders.Coupon", on_delete=models.SET_NULL, null=True, blank=True,
         related_name="welcome_referral_links",
         help_text="کد تخفیف خودکار خرید اول، فقط برای عضو جدیدی که با این لینک وارد شده.",
     )
@@ -286,9 +267,8 @@ class ReferralLink(models.Model):
         return self.campaign_name or self.code
 
     def clean(self):
-        import re
-
         from django.core.exceptions import ValidationError
+        import re
 
         if not re.fullmatch(r"[A-Za-z0-9_-]{1,50}", self.code or ""):
             raise ValidationError(
@@ -299,21 +279,13 @@ class ReferralLink(models.Model):
         if self.user_id and self.user.brand_id != self.brand_id:
             raise ValidationError({"user": "صاحب لینک باید عضو همین برند باشد."})
         if self.is_default and not self.user_id:
-            raise ValidationError(
-                {"is_default": "لینک پیش‌فرض به صاحب لینک نیاز دارد."}
-            )
+            raise ValidationError({"is_default": "لینک پیش‌فرض به صاحب لینک نیاز دارد."})
         if self.welcome_coupon_id and self.welcome_coupon.brand_id != self.brand_id:
-            raise ValidationError(
-                {"welcome_coupon": "کد تخفیف باید متعلق به همین برند باشد."}
-            )
+            raise ValidationError({"welcome_coupon": "کد تخفیف باید متعلق به همین برند باشد."})
         if self.welcome_coupon_id and not self.user_id:
-            raise ValidationError(
-                {"welcome_coupon": "لینک تخفیف معرفی باید صاحب معرف معتبر داشته باشد."}
-            )
+            raise ValidationError({"welcome_coupon": "لینک تخفیف معرفی باید صاحب معرف معتبر داشته باشد."})
         if not 1 <= self.welcome_coupon_valid_hours <= 720:
-            raise ValidationError(
-                {"welcome_coupon_valid_hours": "مهلت باید بین ۱ تا ۷۲۰ ساعت باشد."}
-            )
+            raise ValidationError({"welcome_coupon_valid_hours": "مهلت باید بین ۱ تا ۷۲۰ ساعت باشد."})
 
 
 class ReferralClick(models.Model):
@@ -836,6 +808,10 @@ class MarketingMaterial(models.Model):
     video = models.FileField(upload_to="marketing/videos/", null=True, blank=True)
 
     target_audience = models.JSONField(default=list, blank=True)
+    unlock_referrals = models.PositiveIntegerField(default=0)
+    tags = models.JSONField(default=list, blank=True)
+    telegram_payload = models.JSONField(default=dict, blank=True)
+    notify_on_unlock = models.BooleanField(default=True)
 
     is_active = models.BooleanField(default=True)
     usage_count = models.PositiveIntegerField(default=0)
@@ -859,24 +835,19 @@ class ChallengeProgram(models.Model):
     offer_trigger = models.CharField(
         max_length=32,
         choices=NotificationTrigger.choices,
-        default=NotificationTrigger.FIRST_PURCHASE,
+        default=NotificationTrigger.SUCCESSFUL_REFERRALS,
     )
     offer_delay_minutes = models.PositiveIntegerField(
-        null=True,
-        blank=True,
-        help_text="مثلاً ۶۰ = یک ساعت، ۳۰۰ = پنج ساعت؛ از مبدأ انتخاب‌شده.",
+        default=1440, null=True, blank=True, help_text="مثلاً ۶۰ = یک ساعت، ۳۰۰ = پنج ساعت؛ از مبدأ انتخاب‌شده."
     )
+    offer_referral_target = models.PositiveSmallIntegerField(default=3)
     duration_days = models.PositiveSmallIntegerField(null=True, blank=True)
     offer_valid_hours = models.PositiveSmallIntegerField(default=24)
     offer_reminder_after_hours = models.PositiveSmallIntegerField(default=14)
     active_reminder_first_after_hours = models.PositiveSmallIntegerField(default=48)
     active_reminder_final_after_hours = models.PositiveSmallIntegerField(default=72)
-    success_multiplier = models.DecimalField(
-        max_digits=5, decimal_places=2, null=True, blank=True
-    )
-    failure_multiplier = models.DecimalField(
-        max_digits=5, decimal_places=2, null=True, blank=True
-    )
+    success_multiplier = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    failure_multiplier = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
     require_referral_join_during_challenge = models.BooleanField(
         default=True,
         help_text=(
@@ -903,32 +874,17 @@ class ChallengeProgram(models.Model):
             errors["duration_days"] = "مدت چالش را تنظیم کنید."
         if self.is_active and self.offer_delay_minutes is None:
             errors["offer_delay_minutes"] = "تأخیر پیشنهاد چالش را تنظیم کنید."
-        if self.is_active and (
-            self.success_multiplier is None or self.failure_multiplier is None
-        ):
+        if self.is_active and (self.success_multiplier is None or self.failure_multiplier is None):
             errors["success_multiplier"] = "ضرایب موفقیت و شکست را تنظیم کنید."
-        if (
-            self.offer_valid_hours is None
-            or self.offer_valid_hours < 1
-            or self.offer_reminder_after_hours is None
-            or self.offer_reminder_after_hours >= self.offer_valid_hours
-        ):
-            errors["offer_reminder_after_hours"] = (
-                "یادآوری پیشنهاد باید قبل از پایان مهلت باشد."
-            )
-        if (
-            self.is_active
-            and self.duration_days
-            and (
-                self.active_reminder_first_after_hours < 1
-                or self.active_reminder_first_after_hours
-                >= self.active_reminder_final_after_hours
-                or self.active_reminder_final_after_hours >= self.duration_days * 24
-            )
-        ):
-            errors["active_reminder_final_after_hours"] = (
-                "زمان یادآوری‌ها باید داخل بازه چالش باشد."
-            )
+        if (self.offer_valid_hours is None or self.offer_valid_hours < 1 or
+                self.offer_reminder_after_hours is None or
+                self.offer_reminder_after_hours >= self.offer_valid_hours):
+            errors["offer_reminder_after_hours"] = "یادآوری پیشنهاد باید قبل از پایان مهلت باشد."
+        if (self.is_active and self.duration_days and
+                (self.active_reminder_first_after_hours < 1 or
+                 self.active_reminder_first_after_hours >= self.active_reminder_final_after_hours or
+                 self.active_reminder_final_after_hours >= self.duration_days * 24)):
+            errors["active_reminder_final_after_hours"] = "زمان یادآوری‌ها باید داخل بازه چالش باشد."
         if self.success_multiplier is not None and (
             not self.success_multiplier.is_finite() or self.success_multiplier <= 0
         ):
@@ -948,6 +904,7 @@ class ChallengeTier(models.Model):
         ChallengeProgram, on_delete=models.CASCADE, related_name="tiers"
     )
     target_referrals = models.PositiveSmallIntegerField()
+    duration_days = models.PositiveSmallIntegerField(null=True, blank=True)
     entry_fee = models.DecimalField(max_digits=20, decimal_places=2)
     display_order = models.PositiveSmallIntegerField(default=0)
     is_active = models.BooleanField(default=True)
@@ -1022,14 +979,12 @@ class UserChallenge(models.Model):
     starts_at = models.DateTimeField(null=True, blank=True)
     ends_at = models.DateTimeField(null=True, blank=True)
     entry_payment = models.OneToOneField(
-        "orders.Payment",
-        on_delete=models.PROTECT,
-        null=True,
-        blank=True,
+        "orders.Payment", on_delete=models.PROTECT, null=True, blank=True,
         related_name="entry_challenge",
     )
     entry_amount = models.DecimalField(max_digits=20, decimal_places=2, default=0)
     target_referrals = models.PositiveSmallIntegerField(default=0)
+    duration_days_snapshot = models.PositiveSmallIntegerField(null=True, blank=True)
     rate_snapshot = models.JSONField(default=dict, blank=True)
     success_multiplier_snapshot = models.DecimalField(
         max_digits=5, decimal_places=2, null=True, blank=True
@@ -1054,12 +1009,8 @@ class UserChallenge(models.Model):
         indexes = [
             models.Index(fields=["brand", "status", "ends_at"]),
             models.Index(fields=["user", "status"]),
-            models.Index(
-                fields=["status", "offer_expires_at"], name="ch_offer_exp_idx"
-            ),
-            models.Index(
-                fields=["status", "offer_reminder_at"], name="ch_offer_rem_idx"
-            ),
+            models.Index(fields=["status", "offer_expires_at"], name="ch_offer_exp_idx"),
+            models.Index(fields=["status", "offer_reminder_at"], name="ch_offer_rem_idx"),
         ]
 
 
@@ -1076,14 +1027,10 @@ class ChallengeBroadcast(models.Model):
         ChallengeProgram, on_delete=models.PROTECT, related_name="broadcasts"
     )
     started_by = models.ForeignKey(
-        "accounts.User",
-        on_delete=models.SET_NULL,
-        null=True,
+        "accounts.User", on_delete=models.SET_NULL, null=True,
         related_name="challenge_broadcasts_started",
     )
-    status = models.CharField(
-        max_length=16, choices=Status.choices, default=Status.QUEUED
-    )
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.QUEUED)
     eligible_count = models.PositiveIntegerField(default=0)
     scanned_count = models.PositiveIntegerField(default=0)
     queued_count = models.PositiveIntegerField(default=0)
@@ -1101,11 +1048,9 @@ class ChallengeBroadcast(models.Model):
                 name="uniq_active_challenge_broadcast",
             ),
         ]
-        indexes = [
-            models.Index(
-                fields=["status", "updated_at"], name="challenge_b_status_931bdd_idx"
-            )
-        ]
+        indexes = [models.Index(
+            fields=["status", "updated_at"], name="challenge_b_status_931bdd_idx"
+        )]
 
 
 class ChallengeReferralEvent(models.Model):
@@ -1130,9 +1075,7 @@ class ChallengeReferralEvent(models.Model):
         related_name="challenge_event",
     )
     reward_value = models.DecimalField(max_digits=20, decimal_places=2, default=0)
-    fallback_reward_value = models.DecimalField(
-        max_digits=20, decimal_places=2, null=True, blank=True
-    )
+    fallback_reward_value = models.DecimalField(max_digits=20, decimal_places=2, null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -1250,6 +1193,13 @@ class NotificationRule(models.Model):
         IRAN_IP = "iran_ip", "اشتراک آی‌پی ایران فعال"
         NEVER_PAID = "never_paid", "بدون خرید موفق"
         PAID = "paid", "دارای خرید موفق"
+        JOINED_ONLY = "joined_only", "ورود بدون مشخصات و خرید"
+        PROFILE_ONLY = "profile_only", "مشخصات اولیه بدون خرید"
+        NO_REFERRALS = "no_referrals", "بدون معرفی موفق"
+        UNDER_THREE = "under_three", "کمتر از سه معرفی در ۳۰ روز"
+        LOW_USAGE = "low_usage", "مصرف کم چهار روز اول"
+        NO_CHALLENGE = "no_challenge", "بدون شرکت در چالش"
+        NOT_CONNECTED = "not_connected", "اشتراک بدون مشاهده اتصال"
         PROFILE_INCOMPLETE = "profile_incomplete", "اطلاعات اولیه ناقص"
         PROFILE_INITIAL = "profile_initial", "اطلاعات اولیه کامل / پروفایل ناقص"
         PROFILE_COMPLETE = "profile_complete", "پروفایل کامل"
@@ -1258,10 +1208,7 @@ class NotificationRule(models.Model):
         "brands.Brand", on_delete=models.CASCADE, related_name="notification_rules"
     )
     referral_link = models.ForeignKey(
-        "ReferralLink",
-        on_delete=models.PROTECT,
-        null=True,
-        blank=True,
+        "ReferralLink", on_delete=models.PROTECT, null=True, blank=True,
         related_name="notification_rules",
         help_text="برای نوتیف ورود با لینک مشخص؛ خالی یعنی همه لینک‌های معرفی این برند.",
     )
@@ -1286,6 +1233,7 @@ class NotificationRule(models.Model):
         max_length=40,
         blank=True,
         choices=[
+            ("support", "پشتیبانی"),
             ("main_menu", "منوی اصلی"),
             ("purchase_subscription", "خرید"),
             ("active_challenges", "چالش"),
@@ -1320,15 +1268,51 @@ class NotificationRule(models.Model):
         if bool(self.button_text) != bool(self.button_action):
             raise ValidationError("عنوان و مقصد دکمه باید با هم تنظیم شوند.")
         if self.referral_link_id and self.referral_link.brand_id != self.brand_id:
-            raise ValidationError(
-                {"referral_link": "لینک انتخابی باید متعلق به همین برند باشد."}
-            )
-        if (
-            self.referral_link_id
-            and self.trigger != NotificationTrigger.REFERRAL_LINK_JOIN
-        ):
-            raise ValidationError(
-                {
-                    "referral_link": "محدودکردن به لینک فقط برای محرک ورود با لینک معرفی مجاز است."
-                }
-            )
+            raise ValidationError({"referral_link": "لینک انتخابی باید متعلق به همین برند باشد."})
+        if self.referral_link_id and self.trigger != NotificationTrigger.REFERRAL_LINK_JOIN:
+            raise ValidationError({"referral_link": "محدودکردن به لینک فقط برای محرک ورود با لینک معرفی مجاز است."})
+
+
+class ReferralAccessPolicy(models.Model):
+    """Brand-configured referral entry gate and one-time activation message."""
+
+    brand = models.OneToOneField(
+        "brands.Brand", on_delete=models.CASCADE, related_name="referral_access_policy"
+    )
+    is_active = models.BooleanField(default=True)
+    delay_hours = models.PositiveIntegerField(default=24)
+    activation_text = models.TextField(default="👥 بخش معرفی دوستان برای شما فعال شد.")
+    activation_media = models.JSONField(default=dict, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "referral_access_policies"
+
+    def clean(self):
+        from django.core.exceptions import ValidationError
+        if self.delay_hours > 24 * 365:
+            raise ValidationError({"delay_hours": "مهلت نامعتبر است."})
+        if len(self.activation_text or "") > 900:
+            raise ValidationError({"activation_text": "متن نباید بیشتر از ۹۰۰ کاراکتر باشد."})
+
+
+class MarketingUnlock(models.Model):
+    """Per-user material unlock; never reset when marketing copy is edited."""
+
+    user = models.ForeignKey(
+        "accounts.User", on_delete=models.CASCADE, related_name="marketing_unlocks"
+    )
+    brand = models.ForeignKey(
+        "brands.Brand", on_delete=models.CASCADE, related_name="marketing_unlocks"
+    )
+    material = models.ForeignKey(
+        MarketingMaterial, on_delete=models.PROTECT, related_name="unlocks"
+    )
+    unlocked_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        db_table = "marketing_unlocks"
+        constraints = [
+            models.UniqueConstraint(fields=["user", "material"], name="uniq_user_marketing_unlock")
+        ]
+        indexes = [models.Index(fields=["brand", "user"], name="mkt_unlock_brand_user_idx")]

@@ -4,18 +4,15 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
+
     dependencies = [
-        ("brands", "0002_brand_invite_only_registration"),
+        ('brands', '0002_brand_invite_only_registration'),
     ]
 
     operations = [
         migrations.AddField(
-            model_name="brand",
-            name="show_free_plans",
-            field=models.BooleanField(
-                default=False,
-                help_text="با فعال شدن این گزینه، پلن\u200cهای رایگان در فهرست خرید و تمدید ربات نمایش داده می\u200cشوند.",
-                verbose_name="نمایش پلن\u200cهای رایگان در ربات",
-            ),
+            model_name='brand',
+            name='show_free_plans',
+            field=models.BooleanField(default=False, help_text='با فعال شدن این گزینه، پلن\u200cهای رایگان در فهرست خرید و تمدید ربات نمایش داده می\u200cشوند.', verbose_name='نمایش پلن\u200cهای رایگان در ربات'),
         ),
     ]

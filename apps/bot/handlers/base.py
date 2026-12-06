@@ -5,23 +5,23 @@ Base handler class for the Multi-Tenant VPN Bot
 import logging
 from decimal import Decimal, InvalidOperation
 
+from asgiref.sync import sync_to_async
 from aiogram import Bot, types
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
-from asgiref.sync import sync_to_async
 from django.core.cache import cache
 from django.db.models import Q
 
 from apps.accounts.models import User
+from apps.bot.models import BotState
 from apps.bot.admission import (
     INVITE_REQUIRED_MESSAGE,
     InvitationRequired,
     registration_allowed,
 )
-from apps.bot.models import BotState
 from apps.brands.models import Brand
-from apps.orders.pricing import checkout_payable_price
 from apps.orders.services import available_purchase_credit
+from apps.orders.pricing import checkout_payable_price
 
 logger = logging.getLogger(__name__)
 
@@ -65,16 +65,20 @@ class BaseHandler:
                 telegram_id=telegram_user.id, brand=self.brand
             )
         except User.DoesNotExist:
-            if not await registration_allowed(self.brand.pk, referral_code):
+            from apps.bot.admission import is_service_representative
+            representative = await is_service_representative(self.brand.pk, telegram_user.id)
+            if not representative and not await registration_allowed(self.brand.pk, referral_code):
                 raise InvitationRequired(INVITE_REQUIRED_MESSAGE)
-            username = telegram_user.username or f"user_{telegram_user.id}"
+            username = telegram_user.username or f"tg_{self.brand.pk}_{telegram_user.id}"
+            if await User.objects.filter(username=username).aexists():
+                username = f"tg_{self.brand.pk}_{telegram_user.id}"
             user = await User.objects.acreate(
                 telegram_id=telegram_user.id,
                 username=username,
                 first_name=telegram_user.first_name or "",
                 last_name=telegram_user.last_name or "",
                 brand=self.brand,
-                user_type=User.UserType.CUSTOMER,
+                user_type=User.UserType.SUPPORT_AGENT if representative else User.UserType.CUSTOMER,
             )
             created = True
 
@@ -85,50 +89,24 @@ class BaseHandler:
             # when the brand has explicitly enabled the private-channel requirement.
             from apps.accounts.models import UserProfile
             from apps.brands.models import BrandConfiguration
-
-            custom_fields = (
-                await BrandConfiguration.objects.filter(brand_id=self.brand.pk)
-                .values_list("custom_fields", flat=True)
-                .afirst()
-                or {}
-            )
-            required = bool(
-                isinstance(custom_fields, dict)
-                and custom_fields.get("required_channel_id")
-            )
+            custom_fields = await BrandConfiguration.objects.filter(brand_id=self.brand.pk).values_list("custom_fields", flat=True).afirst() or {}
+            required = bool(not representative and isinstance(custom_fields, dict) and custom_fields.get("required_channel_id"))
             await UserProfile.objects.aupdate_or_create(
                 user=user,
-                defaults={
-                    "channel_join_required": required,
-                    "channel_join_verified": not required,
-                },
+                defaults={"channel_join_required": required, "channel_join_verified": not required},
             )
-        if created:
+        if created and user.user_type == User.UserType.CUSTOMER:
             from apps.bot.models import BehaviorEvent
-
-            await BehaviorEvent.objects.aget_or_create(
-                dedupe_key=f"joined:{self.brand.pk}:{user.pk}",
-                defaults={
-                    "user": user,
-                    "brand": self.brand,
-                    "event": "joined",
-                    "outcome": "completed",
-                },
-            )
+            await BehaviorEvent.objects.aget_or_create(dedupe_key=f"joined:{self.brand.pk}:{user.pk}", defaults={"user": user, "brand": self.brand, "event": "joined", "outcome": "completed"})
         if use_cache:
             await cache.aset(CACHE_KEY, user.pk, timeout=cache_ttl)
         return user, created
 
     @sync_to_async
-    def _first_section_visit(
-        self, user_id: int, section: str, version: int = 1
-    ) -> bool:
+    def _first_section_visit(self, user_id: int, section: str, version: int = 1) -> bool:
         from django.db import transaction
-
         with transaction.atomic():
-            state = BotState.objects.select_for_update().get(
-                user_id=user_id, brand_id=self.brand.pk
-            )
+            state = BotState.objects.select_for_update().get(user_id=user_id, brand_id=self.brand.pk)
             seen = dict(state.seen_sections or {})
             if seen.get(section, 0) >= version:
                 return False
@@ -137,17 +115,14 @@ class BaseHandler:
             state.save(update_fields=["seen_sections", "updated_at"])
             return True
 
-    async def section_intro_once(
-        self, user, section: str, default_message: str = ""
-    ) -> str:
+    async def section_intro_once(self, user, section: str, default_message: str = "") -> str:
         """Show only the first-visit text explicitly configured for this section.
 
         Caller-provided defaults must not turn into unsolicited onboarding copy.
         Do not consume the first-visit marker until there is actual configured text.
         """
-        from html import escape
-
         from apps.brands.models import BrandConfiguration
+        from html import escape
 
         custom_fields = (
             await BrandConfiguration.objects.filter(brand_id=self.brand.pk)
@@ -155,11 +130,7 @@ class BaseHandler:
             .afirst()
             or {}
         )
-        notices = (
-            custom_fields.get("first_visit_messages", {})
-            if isinstance(custom_fields, dict)
-            else {}
-        )
+        notices = custom_fields.get("first_visit_messages", {}) if isinstance(custom_fields, dict) else {}
         message = notices.get(section) if isinstance(notices, dict) else None
         if not isinstance(message, str) or not message.strip():
             return ""
@@ -169,12 +140,10 @@ class BaseHandler:
 
     async def get_user_state(self, user: User) -> BotState:
         """Get user's current bot state"""
-        try:
-            state = await BotState.objects.aget(user=user, brand=self.brand)
-        except BotState.DoesNotExist:
-            state = await BotState.objects.acreate(
-                user=user, brand=self.brand, current_state=BotState.StateType.MAIN_MENU
-            )
+        state, _ = await BotState.objects.aget_or_create(
+            user=user, brand=self.brand,
+            defaults={"current_state":BotState.StateType.MAIN_MENU},
+        )
         return state
 
     async def update_user_state(
@@ -217,9 +186,7 @@ class BaseHandler:
         if state.last_message_id is None:
             return
         try:
-            await self.bot.delete_message(
-                chat_id=chat_id, message_id=state.last_message_id
-            )
+            await self.bot.delete_message(chat_id=chat_id, message_id=state.last_message_id)
         except TelegramBadRequest as exc:
             # Telegram disallows deleting messages older than 48 hours.
             # Retire their buttons instead of leaving actionable stale prompts.
@@ -231,15 +198,6 @@ class BaseHandler:
                 logger.debug("Could not retire old profile prompt: %s", exc.message)
         state.last_message_id = None
         await state.asave(update_fields=["last_message_id"])
-
-    async def _remove_user_input(self, message):
-        """Best-effort cleanup of sensitive profile text after persistence."""
-        try:
-            await self.bot.delete_message(
-                chat_id=message.chat.id, message_id=message.message_id
-            )
-        except TelegramBadRequest:
-            pass
 
     async def remember_profile_prompt(self, user: User, message_id: int):
         state = await self.get_user_state(user)
@@ -262,14 +220,70 @@ class BaseHandler:
         )
         return (
             User.objects.filter(
-                Q(is_staff=True, brand_id=self.brand.pk)
-                | Q(is_superuser=True)
-                | brand_admin_scope,
+                Q(is_staff=True, brand_id=self.brand.pk) | Q(is_superuser=True) | brand_admin_scope,
                 telegram_id__isnull=False,
             )
             .exclude(telegram_id=0)
             .distinct()
         )
+
+    async def show_quick_keyboard(self, chat_id: int, user: User):
+        """Install the keyboard only when missing, not on every menu visit."""
+        from apps.bot.clinic_ui import quick_keyboard
+        from apps.bot.navigation import screen_lock
+        async with screen_lock(self.brand.pk,chat_id):
+            key = f"clinic-quick-menu:{self.brand.pk}:{user.pk}"
+            active = f"clinic-quick-active:{self.brand.pk}:{user.pk}"
+            if await cache.aget(active):
+                return
+            previous_id = await cache.aget(key)
+            sent = await self.bot.send_message(chat_id=chat_id,text="🩺 دسترسی سریع کلینیک",reply_markup=quick_keyboard())
+            if type(previous_id) is int and previous_id != sent.message_id:
+                try:
+                    await self.bot.delete_message(chat_id=chat_id,message_id=previous_id)
+                except Exception:
+                    logger.debug("Could not remove previous quick-menu anchor")
+            await cache.aset(key,sent.message_id,timeout=86400)
+            await cache.aset(active,True,timeout=86400)
+
+    async def invalidate_quick_keyboard(self, user: User):
+        await cache.adelete(f"clinic-quick-active:{self.brand.pk}:{user.pk}")
+
+    async def render_navigation(self, chat_id, user, text, keyboard, source_message_id=None):
+        """Edit the active bot screen; create a replacement only after definite failure."""
+        from apps.bot.navigation import screen_lock
+        async with screen_lock(self.brand.pk,chat_id):
+            state = await self.get_user_state(user)
+            current = state.last_message_id or source_message_id
+            if current:
+                try:
+                    await self.bot.edit_message_text(chat_id=chat_id,message_id=current,
+                        text=text,reply_markup=keyboard,parse_mode="HTML")
+                except TelegramBadRequest as exc:
+                    error = str(exc).lower()
+                    if "not modified" not in error:
+                        if not any(reason in error for reason in (
+                            "message to edit not found", "message can't be edited",
+                            "message cannot be edited", "message_id_invalid",
+                        )):
+                            raise
+                        # Keep a noneditable historical message, but retire its buttons.
+                        try:
+                            await self.bot.edit_message_reply_markup(chat_id=chat_id,message_id=current,reply_markup=None)
+                        except TelegramBadRequest:
+                            pass
+                        sent = await self.send_message_with_keyboard(chat_id,text,keyboard)
+                        current = sent.message_id
+            else:
+                sent = await self.send_message_with_keyboard(chat_id,text,keyboard)
+                current = sent.message_id
+            await BotState.objects.filter(pk=state.pk).aupdate(last_message_id=current)
+            if source_message_id and source_message_id != current:
+                try:
+                    await self.bot.edit_message_reply_markup(chat_id=chat_id,message_id=source_message_id,reply_markup=None)
+                except TelegramBadRequest:
+                    pass
+            return current
 
     def create_keyboard(self, buttons_data: list) -> InlineKeyboardMarkup:
         """Create inline keyboard from button data"""
@@ -280,13 +294,16 @@ class BaseHandler:
                 row = [row]
             for button in row:
                 if isinstance(button, dict):
+                    from apps.bot.clinic_ui import button_presentation
+                    label, default_style = button_presentation(button)
                     btn = InlineKeyboardButton(
-                        text=button["text"],
+                        text=label,
                         callback_data=button.get("callback_data"),
                         url=button.get("url"),
                         copy_text=button.get("copy_text"),
+                        switch_inline_query=button.get("switch_inline_query"),
                         web_app=button.get("web_app"),
-                        style=button.get("style"),
+                        style=default_style,
                     )
                     button_row.append(btn)
             keyboard.inline_keyboard.append(button_row)
@@ -301,7 +318,7 @@ class BaseHandler:
                 {"text": "👤 پروفایل من", "callback_data": "my_profile"},
             ],
             [
-                {"text": "🏅 مدرک پزشکی و امتیازات", "callback_data": "rewards"},
+                {"text": "🔬 مدرک پزشک و امتیازات", "callback_data": "rewards"},
                 {"text": "👥 معرفی دوستان", "callback_data": "referral_system"},
             ],
             [
@@ -310,27 +327,23 @@ class BaseHandler:
             ],
             [
                 {"text": "🏆 چالش‌های فعال", "callback_data": "active_challenges"},
-                {
-                    "text": "📚 آکادمی(محتواهای کاربردی)",
-                    "callback_data": "useful_content",
-                },
+                {"text": "📚 آکادمی(محتواهای کاربردی)", "callback_data": "useful_content"},
             ],
         ]
 
         from apps.brands.models import BrandConfiguration
-
         config, _ = await BrandConfiguration.objects.aget_or_create(brand=self.brand)
         hidden = set()
-        if not config.referral_system_enabled:
+        if config.migration_mode or not config.referral_system_enabled:
             hidden.update({"referral_system", "rewards", "active_challenges"})
         if not config.support_system_enabled:
             hidden.add("support")
-        buttons = [
-            [b for b in row if b.get("callback_data") not in hidden] for row in buttons
-        ]
+        buttons = [[b for b in row if b.get("callback_data") not in hidden] for row in buttons]
         buttons = [row for row in buttons if row]
 
         if user:
+            if config.allow_manual_referrer:
+                buttons.append([{"text":"👥 ثبت معرفی‌های از پیش صورت گرفته","callback_data":"legacy_referrals"}])
             if await self.has_admin_access(user):
                 buttons.append([{"text": "🔑 ادمین", "callback_data": "admin"}])
 
@@ -399,7 +412,7 @@ class BaseHandler:
         if currency in {"T", "IRT", "IRR"}:
             try:
                 formatted = f"{Decimal(str(amount)):,.2f}".rstrip("0").rstrip(".")
-            except TypeError, ValueError, InvalidOperation:
+            except (TypeError, ValueError, InvalidOperation):
                 formatted = str(amount)
             return f"{formatted} {'ریال' if currency == 'IRR' else 'تومان'}"
         if currency == "USD":

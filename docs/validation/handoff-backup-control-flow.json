@@ -1,0 +1,35 @@
+{
+  "scope": "actual Bash backup control flow with fake Docker/flock/rclone; not a container restore",
+  "cases": [
+    {
+      "case": "none",
+      "result": "PASS",
+      "exit_code": 0
+    },
+    {
+      "case": "dump",
+      "result": "PASS",
+      "exit_code": 1
+    },
+    {
+      "case": "stop",
+      "result": "PASS",
+      "exit_code": 1
+    },
+    {
+      "case": "media",
+      "result": "PASS",
+      "exit_code": 1
+    },
+    {
+      "case": "lock",
+      "result": "PASS",
+      "exit_code": 75
+    },
+    {
+      "case": "remote",
+      "result": "PASS",
+      "exit_code": 1
+    }
+  ]
+}

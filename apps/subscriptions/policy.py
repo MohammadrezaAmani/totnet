@@ -11,9 +11,7 @@ from django.conf import settings
 
 from .models import SubscriptionPlan
 
-TEMPORARILY_UNAVAILABLE_TEXT = (
-    "🔴 زمان درخواستی موقتاً غیرفعال است. لطفاً اشتراک ۱ ماهه را انتخاب کنید."
-)
+TEMPORARILY_UNAVAILABLE_TEXT = "🔴 زمان درخواستی موقتاً غیرفعال است. لطفاً اشتراک ۱ ماهه را انتخاب کنید."
 _GIFT_PATTERN = re.compile(r"\+\s*([0-9۰-۹٠-٩]{1,3})\s*d\b", flags=re.IGNORECASE)
 _DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
 
@@ -41,18 +39,10 @@ def temporary_duration_blocked(plan):
     Controlled with an env-backed feature flag for re-enabling after catalog QA.
     """
     unit, value = plan.duration_unit, plan.duration_value
-    months = (
-        value
-        if unit == SubscriptionPlan.DurationUnit.MONTHS
-        else (
-            value // 30
-            if unit == SubscriptionPlan.DurationUnit.DAYS and value in (60, 90)
-            else (
-                value // 4
-                if unit == SubscriptionPlan.DurationUnit.WEEKS and value in (8, 12)
-                else 0
-            )
-        )
+    months = value if unit == SubscriptionPlan.DurationUnit.MONTHS else (
+        value // 30 if unit == SubscriptionPlan.DurationUnit.DAYS and value in (60, 90)
+        else value // 4 if unit == SubscriptionPlan.DurationUnit.WEEKS and value in (8, 12)
+        else 0
     )
     if plan.service_category == SubscriptionPlan.ServiceCategory.NORMAL:
         return months == 3
@@ -78,10 +68,8 @@ def effective_reward_percent(order, configured_percent):
 
     plan = order.plan
     candidates = ServiceRewardRate.objects.filter(
-        brand_id=order.brand_id,
-        service_category=plan.service_category,
-        plan_type__in=(plan.plan_type, "all"),
-        is_active=True,
+        brand_id=order.brand_id, service_category=plan.service_category,
+        plan_type__in=(plan.plan_type, "all"), is_active=True,
     )
     exact = candidates.filter(plan_type=plan.plan_type).first()
     category = candidates.filter(plan_type="all").first()

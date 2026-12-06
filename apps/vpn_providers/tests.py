@@ -6,17 +6,15 @@ import httpx
 from django.test import SimpleTestCase
 
 from apps.vpn_providers.services.base import VPNProviderFactory
-from apps.vpn_providers.services.capabilities import capabilities_for
-from apps.vpn_providers.services.connectix import (
-    ConnectixProvider,
-    ConnectixProvisioningRequest,
-)
+from apps.vpn_providers.services.connectix import ConnectixProvider
 from apps.vpn_providers.services.connectix_client import (
     ConnectixAuthenticationError,
     ConnectixClient,
     ConnectixMalformedResponse,
     ConnectixUpstreamError,
 )
+from apps.vpn_providers.services.connectix import ConnectixProvisioningRequest
+from apps.vpn_providers.services.capabilities import capabilities_for
 
 
 class VPNProviderFactoryTests(SimpleTestCase):
@@ -26,7 +24,7 @@ class VPNProviderFactoryTests(SimpleTestCase):
         self.assertTrue(connectix.reconcile)
         self.assertTrue(connectix.sync_status)
         self.assertTrue(connectix.sync_usage)
-        self.assertFalse(connectix.renew)
+        self.assertTrue(connectix.renew)
         self.assertFalse(connectix.suspend)
         self.assertFalse(capabilities_for("marzban").provision)
 
@@ -104,49 +102,22 @@ class ConnectixClientContractTests(SimpleTestCase):
         self.assertEqual(calls[0].url.path, "/v1/seller/auth/login")
         self.assertEqual(calls[1].headers["Authorization"], "Bearer test-token")
 
-    async def test_plan_catalog_uses_working_seller_query_and_maps_translated_groups(
-        self,
-    ):
+    async def test_plan_catalog_uses_working_seller_query_and_maps_translated_groups(self):
         async def handler(request):
             if request.url.path.endswith("/auth/login"):
                 return httpx.Response(200, json={"token": "test-token"})
             self.assertEqual(request.url.params["forClientPage"], "false")
             self.assertEqual(request.url.params["is_archived"], "false")
-            return httpx.Response(
-                200,
-                json={
-                    "groups": [
-                        {
-                            "id": "group-1",
-                            "name": "Sublink",
-                            "name_translations": {"fa": "ساب‌لینک"},
-                        }
-                    ],
-                    "seller_plan_group": [
-                        {
-                            "count_of_devices": 2,
-                            "seller_plans": [
-                                {
-                                    "id": "plan-1",
-                                    "title": "Monthly",
-                                    "price": "98,000",
-                                    "sell_price": "0",
-                                    "period": 1,
-                                    "period_unit": "Months",
-                                    "traffic_amount": 15,
-                                    "count_of_devices": 2,
-                                    "group_name_translations": {
-                                        "fa": "ساب‌لینک",
-                                        "en": "Sublink",
-                                    },
-                                    "is_displayed_in_robot": True,
-                                }
-                            ],
-                        }
-                    ],
-                },
-            )
-
+            return httpx.Response(200, json={
+                "groups": [{"id": "group-1", "name": "Sublink", "name_translations": {"fa": "ساب‌لینک"}}],
+                "seller_plan_group": [{"count_of_devices": 2, "seller_plans": [{
+                    "id": "plan-1", "title": "Monthly", "price": "98,000",
+                    "sell_price": "0", "period": 1, "period_unit": "Months",
+                    "traffic_amount": 15, "count_of_devices": 2,
+                    "group_name_translations": {"fa": "ساب‌لینک", "en": "Sublink"},
+                    "is_displayed_in_robot": True,
+                }]}],
+            })
         client = self.make_client(handler)
         try:
             plans = await client.get_seller_plans()
@@ -156,15 +127,9 @@ class ConnectixClientContractTests(SimpleTestCase):
         self.assertEqual(plans[0].price, "98,000")
 
     def test_proxy_is_passed_to_httpx(self):
-        with patch(
-            "apps.vpn_providers.services.connectix_client.httpx.AsyncClient"
-        ) as mock:
-            ConnectixClient(
-                base_url="https://example.invalid",
-                username="seller",
-                password="secret",
-                proxy_url="socks5://127.0.0.1:2080",
-            )
+        with patch("apps.vpn_providers.services.connectix_client.httpx.AsyncClient") as mock:
+            ConnectixClient(base_url="https://example.invalid", username="seller", password="secret",
+                            proxy_url="socks5://127.0.0.1:2080")
         self.assertEqual(mock.call_args.kwargs["proxy"], "socks5://127.0.0.1:2080")
 
     async def test_client_list_parses_pagination_and_redacts_secret_repr(self):
@@ -245,7 +210,6 @@ class ConnectixClientContractTests(SimpleTestCase):
 
     async def test_transient_read_transport_failure_is_retried(self):
         reads = 0
-
         async def handler(request):
             nonlocal reads
             if request.url.path.endswith("/auth/login"):
@@ -254,7 +218,6 @@ class ConnectixClientContractTests(SimpleTestCase):
             if reads == 1:
                 raise httpx.ReadError("connection reset", request=request)
             return httpx.Response(200, json={"seller": {}})
-
         client = self.make_client(handler)
         try:
             self.assertIn("seller", await client.get_seller_data())
@@ -264,14 +227,12 @@ class ConnectixClientContractTests(SimpleTestCase):
 
     async def test_create_transport_failure_is_never_retried(self):
         creates = 0
-
         async def handler(request):
             nonlocal creates
             if request.url.path.endswith("/auth/login"):
                 return httpx.Response(200, json={"token": "test-token"})
             creates += 1
             raise httpx.ReadError("connection reset", request=request)
-
         client = self.make_client(handler)
         try:
             with self.assertRaises(ConnectixUpstreamError):

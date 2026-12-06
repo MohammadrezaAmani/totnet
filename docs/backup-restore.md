@@ -10,6 +10,8 @@ crontab -l
 
 Runs at midnight/noon in the host time zone. `TOTNET_BACKUP_DIR` can point to a mounted backup disk outside the checkout; set it in cron too if using a custom directory. Default: `~/.local/state/totnet-backups/<checkout hash>/`. Backups contain secrets and customer credentials: mode 0700, never upload to a public channel. Prefer an encrypted disk and an independent offline copy. Move a backup directory to a different name to pin it. Each successful backup replaces the previous automatic backup only after validation. Failed runs preserve the previous backup. The web, bot, worker and beat services are paused during the snapshot and restarted; database and Redis must stay running. Out-of-band database writers must also be paused. The backup covers local data, not remote Connectix accounts, Telegram-hosted files represented by file IDs, or infrastructure outside this checkout and Compose volumes. Redis cache is intentionally omitted because it is disposable.
 
+A contended backup lock exits with code 75 and creates no new snapshot. Wait for the running backup and confirm its `Backup verified:` result before deployment. Failed backup stages restart the originally running application services and preserve previous snapshots. The SMS replay/audit tables are part of the database dump; never omit or clear them when restoring payment state.
+
 ## Recovery drill (isolated server, never overwrite live data)
 
 1. Verify `sha256sum -c SHA256SUMS` in the backup directory. Extract `project.tar.gz` into a fresh private checkout. Restore its `.env` and configure a separate Compose project name, ports and provider/network isolation. Do not start the bot or worker during a restore drill.

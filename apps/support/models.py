@@ -18,6 +18,7 @@ class SupportCategory(models.Model):
     )
 
     name = models.CharField(max_length=100)
+    kind = models.CharField(max_length=24,default="general",choices=[("general","پشتیبانی"),("legacy_referrals","معرفی‌های گذشته")])
     description = models.TextField(null=True, blank=True)
 
     response_time_hours = models.PositiveIntegerField(default=24)
@@ -102,17 +103,20 @@ class SupportTicket(models.Model):
 
     subject = models.CharField(max_length=255)
     device_type = models.CharField(
-        max_length=32,
-        blank=True,
-        choices=[
+        max_length=32, blank=True, choices=[
             ("android_samsung", "اندروید سامسونگ"),
             ("android_other", "شیائومی و سایر"),
-            ("iphone", "آیفون"),
-            ("windows", "ویندوز"),
-            ("macos", "مکینتاش"),
-            ("linux", "لینوکس"),
-        ],
+            ("iphone", "آیفون"), ("windows", "ویندوز"),
+            ("macos", "مکینتاش"), ("linux", "لینوکس"),
+        ]
     )
+    internet_types = models.JSONField(default=list, blank=True)
+    service_type = models.CharField(max_length=24,blank=True)
+    legacy_referral_target = models.ForeignKey("accounts.User",null=True,blank=True,on_delete=models.SET_NULL,related_name="legacy_referral_tickets")
+    legacy_referral_approved_at = models.DateTimeField(null=True,blank=True,editable=False)
+    legacy_referral_reviewed_by = models.ForeignKey("accounts.User",null=True,blank=True,on_delete=models.SET_NULL,related_name="reviewed_legacy_referrals",editable=False)
+    legacy_referral_applied_at = models.DateTimeField(null=True,blank=True,editable=False)
+    legacy_referral_error = models.CharField(max_length=255,blank=True,editable=False)
     description = models.TextField()
     status = models.CharField(
         max_length=20, choices=TicketStatus.choices, default=TicketStatus.OPEN
@@ -124,6 +128,8 @@ class SupportTicket(models.Model):
         max_length=20, choices=TicketSource.choices, default=TicketSource.TELEGRAM
     )
 
+    vpn_provider = models.ForeignKey("vpn_providers.VPNProvider", on_delete=models.PROTECT,
+        null=True, blank=True, related_name="support_tickets", verbose_name="پنل مربوط به تیکت")
     related_subscription = models.ForeignKey(
         "subscriptions.Subscription", on_delete=models.SET_NULL, null=True, blank=True
     )
@@ -179,6 +185,24 @@ class SupportTicket(models.Model):
     def __str__(self):
         return f"Ticket {self.ticket_number} - {self.subject}"
 
+    def clean(self):
+        super().clean()
+        from django.core.exceptions import ValidationError
+        errors={}
+        if self.customer_id and self.customer.brand_id!=self.brand_id:errors["customer"]="کاربر متعلق به همین برند نیست."
+        if self.category_id and self.category.brand_id!=self.brand_id:errors["category"]="دسته متعلق به همین برند نیست."
+        if self.legacy_referral_target_id and (self.legacy_referral_target.brand_id!=self.brand_id or self.legacy_referral_target_id==self.customer_id):
+            errors["legacy_referral_target"]="کاربر معرفی‌شده معتبرِ همین برند را انتخاب کنید."
+        if self.vpn_provider_id and self.vpn_provider.brand_id != self.brand_id:
+            errors["vpn_provider"] = "پنل متعلق به همین برند نیست."
+        if self.related_subscription_id:
+            subscription = self.related_subscription
+            if subscription.brand_id != self.brand_id or subscription.owner_id != self.customer_id:
+                errors["related_subscription"] = "اشتراک متعلق به همین کاربر و برند نیست."
+            elif self.vpn_provider_id and subscription.vpn_provider_id != self.vpn_provider_id:
+                errors["vpn_provider"] = "پنل با اشتراک تیکت مطابقت ندارد."
+        if errors:raise ValidationError(errors)
+
     def save(self, *args, **kwargs):
         if not self.ticket_number:
             import random
@@ -186,7 +210,7 @@ class SupportTicket(models.Model):
             date_str = timezone.now().strftime("%Y%m%d")
             random_part = str(random.randint(10000, 99999))
             self.ticket_number = f"TKT-{date_str}-{random_part}"
-
+        
         if not self.sla_response_due and self.category:
             self.created_at = self.created_at or timezone.now()
             self.sla_response_due = self.created_at + timedelta(
@@ -338,37 +362,22 @@ class UsefulContent(models.Model):
         "brands.Brand", on_delete=models.CASCADE, related_name="useful_contents"
     )
     category = models.CharField(max_length=24, choices=Category.choices)
+    section = models.ForeignKey("ContentSection", on_delete=models.PROTECT, null=True, blank=True)
+    tags = models.JSONField(default=list, blank=True)
     title = models.CharField(max_length=255)
     description = models.TextField(blank=True)
     content = models.TextField(blank=True)
     download_url = models.URLField(max_length=1000, blank=True)
-    app_family = models.CharField(
-        max_length=24,
-        blank=True,
-        choices=[
-            ("connectix", "Connectix"),
-            ("v2rayng", "v2rayNG"),
-            ("happ", "Happ"),
-        ],
-    )
-    platform = models.CharField(
-        max_length=32,
-        blank=True,
-        choices=[
-            ("iphone", "iPhone"),
-            ("android", "Android"),
-            ("windows", "Windows"),
-            ("macos", "macOS"),
-            ("linux", "Linux"),
-        ],
-    )
+    app_family = models.CharField(max_length=24, blank=True, choices=[
+        ("connectix", "Connectix"), ("v2rayng", "v2rayNG"), ("happ", "Happ"),
+    ])
+    platform = models.CharField(max_length=32, blank=True, choices=[
+        ("iphone", "iPhone"), ("android", "Android"),
+        ("windows", "Windows"), ("macos", "macOS"), ("linux", "Linux"),
+    ])
     variant = models.CharField(max_length=32, blank=True)
     installer_url = models.URLField(max_length=1000, blank=True)
-    telegram_file_id = models.CharField(
-        max_length=255,
-        blank=True,
-        help_text="Telegram file_id for installers already uploaded to this bot, including files over 50 MB.",
-    )
+    telegram_file_id = models.CharField(max_length=255, blank=True, help_text="Telegram file_id for installers already uploaded to this bot, including files over 50 MB.")
     file = models.FileField(upload_to="useful_content/", null=True, blank=True)
     display_order = models.PositiveIntegerField(default=0)
     is_active = models.BooleanField(default=True)
@@ -379,11 +388,14 @@ class UsefulContent(models.Model):
         db_table = "useful_content"
         ordering = ["category", "display_order", "title"]
         indexes = [
-            models.Index(
-                fields=["brand", "category", "is_active"],
-                name="useful_content_brand_cat_idx",
-            ),
+            models.Index(fields=["brand", "category", "is_active"], name="useful_content_brand_cat_idx"),
         ]
+
+    def clean(self):
+        super().clean()
+        if self.section_id and self.section.brand_id != self.brand_id:
+            from django.core.exceptions import ValidationError
+            raise ValidationError({"section": "بخش باید متعلق به همین برند باشد."})
 
     def __str__(self):
         return f"{self.brand.name} - {self.get_category_display()} - {self.title}"
@@ -571,17 +583,20 @@ class SupportAutomation(models.Model):
 class UsefulContentMessage(models.Model):
     """An ordered Telegram message belonging to a brand-scoped lesson."""
 
-    lesson = models.ForeignKey(
-        UsefulContent, on_delete=models.CASCADE, related_name="messages"
-    )
+    lesson = models.ForeignKey(UsefulContent, on_delete=models.CASCADE, related_name="messages")
     position = models.PositiveIntegerField()
     payload = models.JSONField()
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ["position", "pk"]
-        constraints = [
-            models.UniqueConstraint(
-                fields=["lesson", "position"], name="academy_message_position_uniq"
-            )
-        ]
+        constraints = [models.UniqueConstraint(fields=["lesson", "position"], name="academy_message_position_uniq")]
+
+
+class ContentSection(models.Model):
+    brand = models.ForeignKey("brands.Brand", on_delete=models.CASCADE)
+    title = models.CharField(max_length=100)
+    display_order = models.PositiveIntegerField(default=0)
+    is_active = models.BooleanField(default=True)
+    def __str__(self):
+        return self.title
