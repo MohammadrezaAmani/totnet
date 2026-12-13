@@ -1,0 +1,35 @@
+{
+  "date": "2026-12-07",
+  "base_release": "totnet-onboarding-2026-12-07.zip",
+  "test_database": "isolated SQLite",
+  "discovered_tests": 443,
+  "passed": 440,
+  "skipped": 3,
+  "failures": 0,
+  "errors": 0,
+  "django_check": "PASS",
+  "migration_drift": "NONE",
+  "new_migrations": [
+    "support.0010_supportticket_device_types"
+  ],
+  "changed_python_files": [
+    "apps/bot/dispatcher.py",
+    "apps/bot/handlers/plan_picker.py",
+    "apps/bot/handlers/purchase.py",
+    "apps/bot/handlers/representatives.py",
+    "apps/bot/handlers/support.py",
+    "apps/bot/test_purchase_context.py",
+    "apps/bot/test_purchase_ticket_flow.py",
+    "apps/bot/test_registration.py",
+    "apps/orders/test_checkout_selection_oct25.py",
+    "apps/support/admin.py",
+    "apps/support/migrations/0010_supportticket_device_types.py",
+    "apps/support/models.py",
+    "apps/support/test_representatives.py"
+  ],
+  "financial_engine_unchanged": true,
+  "new_customer_visible_sample_business_data": false,
+  "production_server_deployment": false,
+  "postgresql_current_validation": "not performed",
+  "apk_changed": false
+}

@@ -23,6 +23,7 @@ def debug_task(self):
 
 
 app.conf.beat_schedule = {
+    "publish-inbox-campaigns": {"task":"apps.bot.inbox_tasks.publish_due_inbox_campaigns","schedule":60.0},
     "reconcile-legacy-referral-tickets": {"task":"apps.support.tasks.reconcile_legacy_referral_tickets","schedule":300.0},
     "delete-operations-at-47-hours": {"task": "apps.bot.release_tasks.delete_operational_notices", "schedule": 60.0},
     "recover-paid-orders": {"task": "apps.bot.release_tasks.recover_paid_orders", "schedule": 300.0},

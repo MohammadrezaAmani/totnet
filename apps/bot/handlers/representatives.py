@@ -1,4 +1,5 @@
 from html import escape
+from apps.support.presentation import customer_reply_buttons, customer_reply_text
 import logging
 
 from asgiref.sync import sync_to_async
@@ -79,6 +80,18 @@ class RepresentativeHandler(BaseHandler):
             text = (f'🎫 {ticket.ticket_number}\n'
                     f'پنل: {ticket.vpn_provider.name}\n'
                     f'موضوع: {ticket.subject}\nوضعیت: {ticket.get_status_display()}')
+            from apps.support.ticket_policy import INTERNETS, SERVICES, CLIENT_APPS
+            context = []
+            if ticket.client_app in CLIENT_APPS:
+                context.append("برنامه: " + CLIENT_APPS[ticket.client_app])
+            if ticket.device_description:
+                context.append('دستگاه‌ها: ' + ticket.device_description)
+            if ticket.internet_types:
+                context.append('اینترنت‌ها: ' + '، '.join(INTERNETS.get(k, k) for k in ticket.internet_types))
+            if ticket.service_type in SERVICES:
+                context.append('سرویس: ' + SERVICES[ticket.service_type])
+            if context:
+                text += '\n' + '\n'.join(context)
             await self.send_plain(callback.message.chat.id, text+'\n\nتوضیحات:\n'+ticket.description)
             for m in reversed(messages[:4]):
                 role = 'کاربر' if m.message_type == 'customer' else 'پشتیبانی'
@@ -121,9 +134,8 @@ class RepresentativeHandler(BaseHandler):
         if created and ticket.customer.telegram_id:
             try:
                 await self.bot.send_message(ticket.customer.telegram_id,
-                    f'💬 پاسخ پشتیبانی به تیکت <code>{escape(ticket.ticket_number)}</code>\n\n{escape(reply.content)}',
-                    parse_mode='HTML', reply_markup=self.create_keyboard([
-                        [{'text':'مشاهده و پاسخ', 'callback_data':f'ticket_details_{ticket.pk}'}]]))
+                    customer_reply_text(ticket, reply.content),
+                    parse_mode='HTML', reply_markup=self.create_keyboard(customer_reply_buttons(ticket.pk)))
             except Exception as exc:
                 delivered = False
                 logger.warning('Ticket %s reply %s saved; customer delivery failed (%s)', ticket.pk, reply.pk, type(exc).__name__)
@@ -132,7 +144,7 @@ class RepresentativeHandler(BaseHandler):
             'پاسخ در تیکت ثبت شد؛ ارسال اعلان به کاربر ناموفق بود. پاسخ در تیکت او قابل مشاهده است.')
 
     async def notify_ticket(self, ticket_id, content=None):
-        ticket = await SupportTicket.objects.select_related('vpn_provider', 'category').filter(
+        ticket = await SupportTicket.objects.select_related('vpn_provider', 'category', 'customer').filter(
             pk=ticket_id, brand=self.brand).afirst()
         if not ticket or not ticket.vpn_provider_id or ticket.category.kind == 'legacy_referrals':
             return
@@ -141,7 +153,21 @@ class RepresentativeHandler(BaseHandler):
                 not await self.allowed(representative)):
             return
         text = (f'🎫 <b>{escape(ticket.ticket_number)}</b>\nپنل: {escape(ticket.vpn_provider.name)}\n'
-                f'موضوع: {escape(ticket.subject)}\n\n{escape((content or ticket.description)[:1800])}')
+                f'موضوع: {escape(ticket.subject)}\n'
+                f'کاربر: {escape(ticket.customer.full_name or ticket.customer.username)} '
+                f'(<code>{ticket.customer.telegram_id}</code>)\n\n{escape((content or ticket.description)[:1800])}')
+        from apps.support.ticket_policy import INTERNETS, SERVICES, CLIENT_APPS
+        context = []
+        if ticket.client_app in CLIENT_APPS:
+            context.append("برنامه: " + CLIENT_APPS[ticket.client_app])
+        if ticket.device_description:
+            context.append('دستگاه‌ها: ' + ticket.device_description)
+        if ticket.internet_types:
+            context.append('اینترنت‌ها: ' + '، '.join(INTERNETS.get(k, k) for k in ticket.internet_types))
+        if ticket.service_type in SERVICES:
+            context.append('سرویس: ' + SERVICES[ticket.service_type])
+        if context:
+            text += '\n\n' + escape('\n'.join(context))
         try:
             await self.bot.send_message(representative, text, parse_mode='HTML',
                 reply_markup=self.create_keyboard([

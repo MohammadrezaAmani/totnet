@@ -194,4 +194,4 @@ class RequestedBotFlowTests(TestCase):
         text = self.bot.edit_message_text.call_args.kwargs["text"]
         self.assertIn("جمع کل تخفیفات نقدی خرج‌شده:</b> 0 تومان", text)
         self.assertIn("قرص‌های موجود در جعبه فعلی: 1", text)
-        self.assertIn("امتیاز نقد فعلی (کیف پول): 0 تومان", text)
+        self.assertIn("موجودی نقد: 0 تومان", text)

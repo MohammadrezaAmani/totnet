@@ -49,9 +49,16 @@ def paid_purchase_orders(brand_id):
 
 
 def first_purchase_at(user_id, brand_id):
+    from django.db.models import Case, When, DateTimeField
     return (
-        paid_purchase_orders(brand_id).filter(user_id=user_id)
-        .order_by("paid_at", "pk").values_list("paid_at", flat=True).first()
+        paid_purchase_orders(brand_id).filter(
+            Q(user_id=user_id) | Q(order_type=Order.OrderType.GIFT,
+                recipient_id=user_id, recipient_claimed_at__isnull=False)
+        ).annotate(access_purchase_at=Case(
+            When(order_type=Order.OrderType.GIFT, recipient_id=user_id,
+                 then=F('recipient_claimed_at')),
+            default=F('paid_at'),output_field=DateTimeField(),
+        )).order_by("access_purchase_at", "pk").values_list("access_purchase_at", flat=True).first()
     )
 
 
@@ -79,9 +86,9 @@ def access_status(user_id, brand_id, policy=None, at=None):
 def successful_referrals_queryset(user_id, brand_id):
     """Distinct paid referrals or reviewed, active legacy introductions."""
     purchases = paid_purchase_orders(brand_id).filter(
-        Q(user_id=OuterRef("referee_id"))
-        | Q(recipient_id=OuterRef("referee_id"), recipient_claimed_at__isnull=False),
-        paid_at__gte=OuterRef("created_at"),
+        Q(user_id=OuterRef("referee_id"), paid_at__gte=OuterRef("created_at"))
+        | Q(order_type=Order.OrderType.GIFT, recipient_id=OuterRef("referee_id"),
+            recipient_claimed_at__isnull=False, gift_voucher__new_member_at_claim=True),
     )
     from apps.support.models import SupportTicket
     accepted_legacy=SupportTicket.objects.filter(brand_id=brand_id,customer_id=OuterRef("referrer_id"),
@@ -151,9 +158,9 @@ def reconcile_referral_access_and_materials(*, limit=250):
                             user=user, brand_id=brand.pk,
                             notification_type="custom", dedupe_key=f"marketing-unlock:{brand.pk}:{user.pk}:{item.pk}",
                             text=(f"🎁 <b>{escape(item.name)}</b> برای شما باز شد.\\n"
-                                  "از بخش محتواهای من می‌توانید دوباره دریافتش کنید."),
+                                  "از بخش کارت های معرفی من می‌توانید دوباره دریافتش کنید."),
                             media_payload=item.telegram_payload,
-                            buttons_data=[[{"text": "🧰 محتواهای من", "callback_data": "referral_materials"}]],
+                            buttons_data=[[{"text": "🧰 کارت های معرفی من", "callback_data": "referral_materials"}]],
                             metadata={"event": "marketing_content_unlocked", "material_id": item.pk},
                         )
                         queued += 1

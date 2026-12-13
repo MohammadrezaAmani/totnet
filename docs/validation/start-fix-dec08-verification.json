@@ -1,0 +1,21 @@
+{
+  "date": "2026-12-08",
+  "base_release": "totnet-active-referral-progress-2026-12-07.zip",
+  "test_database": "isolated SQLite",
+  "discovered_tests": 452,
+  "passed": 449,
+  "skipped": 3,
+  "failures": 0,
+  "errors": 0,
+  "django_check": "PASS",
+  "new_migrations": [],
+  "changed_python_files": [
+    "apps/bot/test_clinic_ui.py",
+    "apps/bot/handlers/base.py",
+    "apps/bot/handlers/start.py"
+  ],
+  "behavior": "Every /start creates a new visible response; incoming command deleted only after successful response",
+  "financial_engine_unchanged": true,
+  "sample_business_data_added": false,
+  "production_server_deployment": false
+}

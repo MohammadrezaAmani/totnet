@@ -4,6 +4,7 @@ Handles user profile management and statistics
 """
 
 import logging
+from asyncio import sleep
 import re
 from datetime import date
 from html import escape
@@ -18,7 +19,7 @@ from django.utils import timezone
 from apps.accounts.models import UserProfile
 from apps.bot.models import BotState
 from apps.subscriptions.models import Subscription, SubscriptionClaim
-from apps.referrals.selectors import reward_summary, pill_progress
+from apps.referrals.selectors import reward_summary
 
 from .base import BaseHandler
 from utils.phone import normalize_iranian_phone, is_valid_iranian_phone
@@ -46,6 +47,11 @@ class ProfileHandler(BaseHandler):
     async def show_my_profile(self, callback: types.CallbackQuery):
         user, _ = await self.get_or_create_user(callback.from_user)
 
+        text, keyboard = await self.profile_view(user)
+        await self.render_navigation(callback.message.chat.id,user,text,keyboard,source_message_id=callback.message.message_id)
+        await callback.answer()
+
+    async def profile_view(self, user):
         now = timezone.now()
         subscription_count = await (
             Subscription.objects.filter(
@@ -61,20 +67,12 @@ class ProfileHandler(BaseHandler):
         ).acount()
         rewards = await reward_summary(user_id=user.pk, brand_id=self.brand.pk)
         profile, _ = await UserProfile.objects.aget_or_create(user=user)
-        selected_devices = profile.devices or (
-            [profile.device_type] if profile.device_type else []
-        )
-        device_label = (
-            "، ".join(
-                self.DEVICE_LABELS[d]
-                for d in selected_devices
-                if d in self.DEVICE_LABELS
-            )
-            or "ثبت نشده"
-        )
-        pills = await pill_progress(user_id=user.pk, brand_id=self.brand.pk)
-        from apps.bot.clinic_ui import account_progress
-        account_display = await account_progress(user, self.brand)
+        from apps.accounts.profile_policy import completion_fields
+        required_fields = await sync_to_async(completion_fields)(self.brand.pk)
+        values = {"birth_date": user.birth_date, "phone": user.phone_number,
+                  "locations": profile.living_location}
+        profile_complete = bool(user.full_name and all(values[f] for f in required_fields))
+        completion_notice = "" if profile_complete else "پروفایل خود را تکمیل کنید\n\n"
 
         from apps.orders.models import Wallet
 
@@ -84,41 +82,26 @@ class ProfileHandler(BaseHandler):
         except Wallet.DoesNotExist:
             wallet_balance = 0
 
-        birth_label = (
-            jdatetime.date.fromgregorian(date=user.birth_date).strftime("%Y/%m/%d")
-            if user.birth_date
-            else "ثبت نشده"
-        )
-
-        from utils.jalali import jalali_date
-        acceptance_date = jalali_date(user.created_at)
         text = ("👤 <b>پروفایل من</b>\n"
             f"نام: {escape(user.full_name or user.first_name or 'ثبت نشده')}\n"
             f"🔬 مدرک پزشک: {escape(rewards['level_title'])}\n\n"
-            "<b>اطلاعات شخصی</b>\n"
-            f"📱 تلفن: {escape(user.phone_number or 'ثبت نشده')}\n"
-            f"🎂 تاریخ تولد: {birth_label}\n"
-            f"📍 محل زندگی: {escape(profile.living_location or 'ثبت نشده')}\n"
-            f"💻 دستگاه‌ها: {device_label}\n"
-            f"📅 تاریخ پذیرش: {acceptance_date}\n\n"
-            "<b>وضعیت حساب</b>\n"
-            f"🩺 اشتراک فعال: {subscription_count}\n"
+            + completion_notice
+            + "<b>وضعیت حساب</b>\n"
+            + f"🩺 اشتراک فعال: {subscription_count}\n"
             + (f"⏳ در انتظار بررسی: {pending_claim_count}\n" if pending_claim_count else '')
-            + f"💰 کیف پول: {self.format_price(wallet_balance,self.brand.currency)}\n\n"
-            + account_display)
+            + f"💰 کیف پول: {self.format_price(wallet_balance,self.brand.currency)}")
 
         keyboard = self.create_keyboard([
-            [{"text":"✏️ ویرایش پروفایل","callback_data":"edit_profile"}],
+            [{"text":"✏️ ویرایش/تکمیل پروفایل","callback_data":"edit_profile"}],
             [{"text":"📱 اشتراک‌های من","callback_data":"my_subscriptions"},
              {"text":"👥 معرفی دوستان","callback_data":"referral_system"}],
-            [{"text":"➕ ثبت اشتراک فعلی","callback_data":"register_existing_subscription"},
+            [{"text":"➕ ثبت اشتراک های فعلی","callback_data":"register_existing_subscription"},
              {"text":"🎯 نحوه کسب امتیاز","callback_data":"how_to_earn"}],
             [{"text":"💰 کیف پول","callback_data":"wallet"},
              {"text":"🔙 بازگشت","callback_data":"main_menu"}],
         ])
 
-        await self.render_navigation(callback.message.chat.id,user,text,keyboard,source_message_id=callback.message.message_id)
-        await callback.answer()
+        return text, keyboard
 
     async def edit_profile(self, callback: types.CallbackQuery):
         user, _ = await self.get_or_create_user(callback.from_user)
@@ -127,6 +110,12 @@ class ProfileHandler(BaseHandler):
             user, BotState.StateType.PROFILE_EDIT, {"step": "menu"}
         )
 
+        text, keyboard = self.profile_edit_menu()
+
+        await self._render(callback, text, keyboard)
+        await callback.answer()
+
+    def profile_edit_menu(self):
         text = """
 ✏️ ویرایش و تکمیل پروفایل
 
@@ -148,8 +137,7 @@ class ProfileHandler(BaseHandler):
             [{"text": "🔙 بازگشت", "callback_data": "my_profile"}],
         ])
 
-        await self._render(callback, text, keyboard)
-        await callback.answer()
+        return text, keyboard
 
     async def show_device_options(self, callback):
         user, _ = await self.get_or_create_user(callback.from_user)
@@ -203,9 +191,9 @@ class ProfileHandler(BaseHandler):
 
     FIELD_PROMPTS = {
         "full_name": "👤 نام و نام خانوادگی خود را وارد کنید:",
-        "birth_date": "🎂 تاریخ تولدتان را به صورت سال/ماه/روز وارد کنید.\nمثال: ۱۳۷۶/۰۹/۱۱",
-        "phone": "📱 شماره موبایل خود را برای دریافت اطلاعیه‌های ضروری سرویس وارد کنید.\nمثال: ۰۹۱۲۳۴۵۶۷۸۹",
-        "locations": "📍 نام استان محل زندگی خود را وارد کنید تا اطلاعیه‌های مربوط به اختلالات منطقه‌ای را دریافت کنید:",
+        "birth_date": "🎂 تاریخ تولدتان را به صورت سال/ماه/روز وارد کنید.\nبرای تبریک این روز زیبا\n\nمثال: ۱۳۷۶/۰۹/۱۱",
+        "phone": "📱 شماره موبایل خود را وارد کنید.\nدر صورت نیاز به اطلاع‌رسانی‌های ضروری در شرایط خاص\n\nمثال: ۰۹۱۲۳۴۵۶۷۸۹",
+        "locations": "📍 نام استان محل زندگی خود را وارد کنید.\nجهت تشخیص زودتر اختلالات منطقه‌ای، در صورت تجمیع گزارش کاربران در یک محل",
     }
     COMPLETION_FIELDS = ("birth_date", "phone", "locations")
 
@@ -338,19 +326,21 @@ class ProfileHandler(BaseHandler):
             )
             return
         await self.clear_previous_keyboard(message.chat.id, user)
-        await self.update_user_state(user, BotState.StateType.MAIN_MENU)
-        text = "✅ پروفایل شما ذخیره شد."
+        await self.update_user_state(user, BotState.StateType.PROFILE_EDIT)
+        await self.update_user_state(user, BotState.StateType.PROFILE_EDIT, {"step": "menu"})
         await self.send_profile_prompt(
-            message.chat.id,
-            user,
-            text,
-            self.create_keyboard(
-                [
-                    [{"text": "👤 پروفایل من", "callback_data": "my_profile"}],
-                    [{"text": "🏠 منوی اصلی", "callback_data": "main_menu"}],
-                ]
-            ),
+            message.chat.id, user, "✅ پروفایل شما ذخیره شد.", None
         )
+        saved_screen = (await self.get_user_state(user)).last_message_id
+        await sleep(2)
+        current = await self.get_user_state(user)
+        if (current.last_message_id != saved_screen
+                or current.current_state != BotState.StateType.PROFILE_EDIT
+                or current.state_data != {"step": "menu"}):
+            return
+        await self.update_user_state(user, BotState.StateType.MAIN_MENU)
+        text, keyboard = await self.profile_view(user)
+        await self.render_navigation(message.chat.id, user, text, keyboard)
 
     async def _render(self, callback, text, keyboard):
         """Edit and remember the real active card, including a replacement ID."""

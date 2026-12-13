@@ -48,6 +48,16 @@ def _publish_notification(notification_id):
         )
 
 
+def _mirror_inbox(notification,payload):
+    # A secondary inbox write must not roll back a successful Telegram delivery.
+    try:
+        with transaction.atomic():
+            from apps.bot.inbox import mirror_notification
+            mirror_notification(notification,payload)
+    except Exception as exc:
+        logger.warning('Notification %s inbox copy failed (%s)',notification.pk,type(exc).__name__)
+
+
 def _queue_delivery(notification):
     metadata = dict(notification.metadata or {})
     if notification.rule_id and not notification.rule.is_active:
@@ -87,6 +97,15 @@ def deliver_gamification_notification(self, notification_id):
             metadata = dict(notification.metadata or {})
             if notification.sent_at or metadata.get("delivery_abandoned"):
                 return False
+            if metadata.get('inbox_message_id'):
+                from apps.bot.inbox_models import InboxMessage
+                from apps.bot.inbox import message_available
+                item=InboxMessage.objects.filter(pk=metadata['inbox_message_id'],user_id=notification.user_id,
+                    brand_id=notification.brand_id).select_related('campaign','notification').first()
+                if not item or not message_available(item) or (item.campaign_id and not item.campaign.send_to_chat):
+                    metadata['delivery_abandoned']=True
+                    notification.metadata=metadata;notification.save(update_fields=['metadata'])
+                    return False
             # Retire promotional profile incentives, including jobs queued before upgrade.
             if metadata.get("event") != "purchase_profile_required" and (
                 notification.notification_type == "profile_completion"
@@ -211,6 +230,11 @@ def deliver_gamification_notification(self, notification_id):
             if not payload or notification.brand.status != "active":
                 return False
 
+            # Store validated transactional/info content before the chat attempt.
+            # Initial challenge offers keep their original send-time activation clock.
+            if notification.notification_type != GamificationNotification.NotificationType.CHALLENGE_OFFER:
+                _mirror_inbox(notification,payload)
+
             async def send():
                 bot = Bot(
                     notification.brand.bot_token,
@@ -291,6 +315,7 @@ def deliver_gamification_notification(self, notification_id):
                         hours=challenge.program.offer_reminder_after_hours,
                     )
                     challenge.save(update_fields=["offered_at", "offer_expires_at", "offer_reminder_at", "updated_at"])
+            _mirror_inbox(notification,payload)
             return True
     except GamificationNotification.DoesNotExist:
         return False
@@ -543,7 +568,7 @@ def _queue_gift_transfer_notice(order):
         notification_type=GamificationNotification.NotificationType.REFERRAL_PURCHASE,
         dedupe_key=f"gift-claim-referral:{order.pk}",
         text=(
-            "🎁 کاربری که برایش اشتراک هدیه خریده بودید وارد ربات شد و پروفایلش را تکمیل کرد.\n"
+            "🎁 کاربری که برایش اشتراک خریده بودید با لینک اختصاصی وارد ربات شد؛ لینک اکنون غیرفعال است.\n"
             + reward_line
             + "اشتراک اکنون برای ایشان ثبت شده و از فهرست اشتراک‌های شما حذف شده است."
         ),

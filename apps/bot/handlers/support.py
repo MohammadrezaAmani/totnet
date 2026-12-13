@@ -5,6 +5,7 @@ Handles support tickets, FAQ, ratings, and customer service operations.
 
 import logging
 import math
+import re
 import uuid
 from html import escape
 
@@ -95,63 +96,116 @@ class SupportHandler(BaseHandler):
         user,_=await self.get_or_create_user(callback.from_user)
         await self.update_user_state(user,BotState.StateType.SUPPORT_TICKET)
         await self.update_user_state(user,BotState.StateType.SUPPORT_TICKET,{
-            "step":"category","ticket_id":str(uuid.uuid4()),"device_type":"","internet_types":[],"service_type":""})
+            "step":"category","ticket_id":str(uuid.uuid4()),"device_type":"","device_types":[],"internet_types":[],"service_type":""})
         await self.render_ticket_form(callback,user)
         await callback.answer()
 
-    def _ticket_device_buttons(self,selected):
-        from apps.support.ticket_policy import INTERNETS, SERVICES
-        rows=[[{"text":"نوع دستگاه (اختیاری)","callback_data":"ticket_noop","style":"primary"}]]
-        choices=[{"text":("✅ " if key==selected else "")+label,"callback_data":f"ticket_device_{key}"} for key,label in self.DEVICE_LABELS.items()]
-        rows.extend(choices[i:i+3] for i in range(0,len(choices),3))
-        rows.append([{"text":"بدون انتخاب دستگاه","callback_data":"ticket_device_none"}])
+    def _ticket_device_buttons(self, selected):
+        selected = [selected] if isinstance(selected, str) else selected
+        rows = [[{"text": "از چه دستگاه‌هایی استفاده می‌کنید؟", "callback_data": "ticket_noop", "style": "primary"}]]
+        choices = [{"text": ("✓ " if key in selected else "") + label,
+                    "callback_data": f"ticket_device_{key}"} for key, label in self.DEVICE_LABELS.items()]
+        rows.extend(choices[i:i + 2] for i in range(0, len(choices), 2))
         return rows
 
-    def _ticket_option_buttons(self,data):
-        from apps.support.ticket_policy import INTERNETS, SERVICES
-        rows=self._ticket_device_buttons(data.get('device_type',''))
-        rows.append([{"text":"اینترنت‌های مورد استفاده (اختیاری، چندانتخابی)","callback_data":"ticket_noop","style":"primary"}])
-        choices=[{"text":("✅ " if key in data.get('internet_types',[]) else "")+label,"callback_data":f"ticket_net_{key}"} for key,label in INTERNETS.items()]
-        rows.extend(choices[i:i+3] for i in range(0,len(choices),3))
-        rows.append([{"text":"بدون انتخاب اینترنت","callback_data":"ticket_net_none"}])
-        rows.append([{"text":"نوع سرویس (اختیاری)","callback_data":"ticket_noop","style":"primary"}])
-        rows.append([{"text":("✅ " if key==data.get('service_type') else "")+label,"callback_data":f"ticket_service_{key}"} for key,label in SERVICES.items()])
-        rows.append([{"text":"بدون انتخاب سرویس","callback_data":"ticket_service_none"}])
+    def _ticket_option_buttons(self, data):
+        from apps.support.ticket_policy import TICKET_INTERNET_CHOICES, SERVICES, CLIENT_APPS
+        rows = self._ticket_device_buttons(data.get('device_types') or [data.get('device_type', '')])
+        rows.append([{"text": "از چه اینترنت‌هایی استفاده می‌کنید؟", "callback_data": "ticket_noop", "style": "primary"}])
+        choices = [{"text": ("✓ " if key in data.get('internet_types', []) else "") + label,
+                    "callback_data": f"ticket_net_{key}"} for key, label in TICKET_INTERNET_CHOICES.items()]
+        rows.extend(choices[i:i + 2] for i in range(0, len(choices), 2))
+        rows.append([{"text": "نوع سرویس شما چیست؟", "callback_data": "ticket_noop", "style": "primary"}])
+        rows.extend([[{"text": ("✓ " if key == data.get('service_type') else "") + label,
+                      "callback_data": f"ticket_service_{key}"} for key, label in SERVICES.items()]])
+        rows.append([{"text": "بدون انتخاب سرویس", "callback_data": "ticket_service_none"}])
+        rows.append([{"text": "از کدوم برنامه استفاده می‌کنی؟", "callback_data": "ticket_noop", "style": "primary"}])
+        apps = [{"text": ("✓ " if key == data.get('client_app') else "") + label,
+                 "callback_data": f"ticket_app_{key}"} for key, label in CLIENT_APPS.items()]
+        rows.extend(apps[i:i+2] for i in range(0,len(apps),2))
         return rows
 
-    async def render_ticket_form(self,callback,user):
-        state=await self.get_user_state(user);data=state.state_data
-        text="🎫 <b>ثبت تیکت</b>\nانتخاب دستگاه، اینترنت و سرویس اختیاری است."
-        rows=[]
-        if data.get('step')=='category':
-            text+="\nدسته مشکل را انتخاب کنید:"
-            async for cat in SupportCategory.objects.filter(brand=self.brand,is_active=True).order_by('display_order','name'):
-                rows.append([{"text":cat.name,"callback_data":f"ticket_cat_{cat.pk}"}])
-        elif data.get('step')=='description':text+="\n📝 توضیحات مشکل را ارسال کنید (حداقل ۲۰ کاراکتر)."
-        else:text+="\nانتخاب‌ها را مشخص کنید یا بدون انتخاب ادامه دهید."
-        if data.get('step')!='category':rows+=self._ticket_option_buttons(data)
-        if data.get('step') != 'category' and not data.get('legacy_referral'):
-            from apps.vpn_providers.models import VPNProvider
-            rows.append([{'text':'سرویس / پنل مربوط به مشکل', 'callback_data':'ticket_noop'}])
-            async for provider in VPNProvider.objects.filter(brand=self.brand).exclude(status='inactive').order_by('priority','pk'):
-                rows.append([{'text':('✅ ' if data.get('provider_id') == provider.pk else '')+provider.name,
-                    'callback_data':f'ticket_provider_{provider.pk}'}])
-            rows.append([{'text':'موضوع عمومی / ارجاع به ادمین', 'callback_data':'ticket_provider_none'}])
-        if data.get('step')=='options':rows.append([{"text":"📝 ادامه و نوشتن توضیحات","callback_data":"ticket_continue","style":"success"}])
-        rows.append([{"text":"بازگشت","callback_data":"support"}])
-        await self.render_navigation(callback.message.chat.id,user,text,self.create_keyboard(rows),source_message_id=callback.message.message_id)
+    async def render_ticket_form(self, source, user):
+        from apps.support.ticket_policy import INTERNETS, SERVICES, CLIENT_APPS
+        state = await self.get_user_state(user)
+        data = state.state_data
+        step = data.get('step')
+        text = "🎫 <b>ثبت تیکت</b>"
+        rows = []
+        if step == 'category':
+            from apps.support.ticket_policy import DEFAULT_CATEGORIES
+            text += "\n\nموضوع تیکت را انتخاب کنید."
+            rows.append([{"text": "موضوع تیکت شما چیست؟", "callback_data": "ticket_noop", "style": "primary"}])
+            async for cat in SupportCategory.objects.filter(brand=self.brand, is_active=True,
+                    name__in=DEFAULT_CATEGORIES, kind='general').order_by('display_order', 'pk'):
+                rows.append([{"text": cat.name, "callback_data": f"ticket_cat_{cat.pk}"}])
+        elif step == 'subject':
+            text += "\n\nعنوان تیکت خود را بنویسید (۲ تا ۱۰۰ کاراکتر)."
+            rows.append([{"text": "بازگشت به موضوع‌ها", "callback_data": "ticket_topics"}])
+        elif step == 'options':
+            text += "\n\nموضوع: <b>" + escape(data.get('subject', '')) + "</b>"
+            text += "\n\nاگر تیکت شما به این سوالات مرتبط هست، ابتدا گزینه‌های مربوط را انتخاب کنید."
+            text += "\nانتخاب دستگاه، اینترنت و سرویس اختیاری است؛ می‌توانید چند دستگاه و چند اینترنت انتخاب کنید."
+            rows += self._ticket_option_buttons(data)
+            rows.append([{"text": "ادامه ← نوشتن متن تیکت", "callback_data": "ticket_continue", "style": "success"}])
+            rows.append([{"text": "تغییر موضوع", "callback_data": "ticket_topics"}])
+        elif step == 'description':
+            text += "\n\nموضوع: <b>" + escape(data.get('subject', '')) + "</b>"
+            devices = data.get('device_types') or ([data['device_type']] if data.get('device_type') else [])
+            if devices:
+                text += "\nدستگاه‌ها: " + "، ".join(self.DEVICE_LABELS[k] for k in devices if k in self.DEVICE_LABELS)
+            if data.get('internet_types'):
+                text += "\nاینترنت‌ها: " + "، ".join(INTERNETS[k] for k in data['internet_types'] if k in INTERNETS)
+            if data.get('client_app') in CLIENT_APPS:
+                text += '\nبرنامه: ' + CLIENT_APPS[data['client_app']]
+            if data.get('service_type') in SERVICES:
+                text += "\nسرویس: " + SERVICES[data['service_type']]
+            text += "\n\n📝 اکنون متن اصلی مشکل یا درخواست خود را بنویسید (حداقل ۲۰ کاراکتر)."
+            if "wifi" in data.get("internet_types", []):
+                text += "\nنام اپراتور وای فای را نیز در متن تیکت بنویسید."
+            if not data.get('legacy_referral'):
+                rows.append([{"text": "بازگشت به سوال‌ها", "callback_data": "ticket_options"}])
+        rows.append([{"text": "انصراف و بازگشت", "callback_data": "support"}])
+        message = getattr(source, 'message', source)
+        await self.render_navigation(message.chat.id, user, text, self.create_keyboard(rows),
+                                     source_message_id=message.message_id)
+
+    async def ticket_navigation(self, callback, destination):
+        user, _ = await self.get_or_create_user(callback.from_user)
+        state = await self.get_user_state(user)
+        if (state.current_state != BotState.StateType.SUPPORT_TICKET or state.state_data.get('legacy_referral')
+                or state.state_data.get('step') not in {'category', 'subject', 'options', 'description'}):
+            await callback.answer('این فرم قدیمی است.', show_alert=True)
+            return
+        if destination == 'subject':
+            await callback.answer('موضوع تیکت را از چهار گزینه انتخاب کنید.', show_alert=True)
+            return
+        if destination == 'category':
+            state.state_data.update(step='category', subject='')
+        elif destination == 'options' and state.state_data.get('step') == 'description':
+            state.state_data['step'] = 'options'
+        else:
+            await callback.answer('انتخاب نامعتبر است.', show_alert=True)
+            return
+        await state.asave(update_fields=['state_data', 'updated_at'])
+        await self.render_ticket_form(callback, user)
+        await callback.answer()
 
     async def select_ticket_option(self,callback,field,value):
-        from apps.support.ticket_policy import INTERNETS,SERVICES
+        from apps.support.ticket_policy import INTERNETS,SERVICES,CLIENT_APPS
         user,_=await self.get_or_create_user(callback.from_user)
         state=await self.get_user_state(user)
-        if state.current_state!=BotState.StateType.SUPPORT_TICKET or state.state_data.get('step') not in {'category','options','subject','description'}:
+        if state.current_state!=BotState.StateType.SUPPORT_TICKET or state.state_data.get('step') != 'options':
             await callback.answer('این فرم قدیمی است؛ تیکت جدید باز کنید.',show_alert=True);return
-        allowed={'device_type':self.DEVICE_LABELS,'internet_types':INTERNETS,'service_type':SERVICES}
+        allowed={'device_type':self.DEVICE_LABELS,'internet_types':INTERNETS,'service_type':SERVICES,'client_app':CLIENT_APPS}
         if field not in allowed or (value!='none' and value not in allowed[field]):
             await callback.answer('انتخاب نامعتبر است.');return
         data=state.state_data
-        if field=='internet_types':
+        if field == 'device_type':
+            selected = list(data.get('device_types') or ([data['device_type']] if data.get('device_type') else []))
+            data['device_types'] = [] if value == 'none' else [k for k in selected if k != value] if value in selected else selected + [value]
+            data['device_type'] = data['device_types'][0] if data['device_types'] else ''
+        elif field=='internet_types':
             selected=list(data.get(field,[]));data[field]=[] if value=='none' else [k for k in selected if k!=value] if value in selected else selected+[value]
         else:data[field]='' if value=='none' or data.get(field)==value else value
         await state.asave(update_fields=['state_data','updated_at'])
@@ -162,7 +216,7 @@ class SupportHandler(BaseHandler):
         user, _ = await self.get_or_create_user(callback.from_user)
         state = await self.get_user_state(user)
         if (state.current_state != BotState.StateType.SUPPORT_TICKET or
-                state.state_data.get('step') not in {'options', 'description'} or
+                state.state_data.get('step') != 'options' or
                 state.state_data.get('legacy_referral')):
             await callback.answer('این فرم قدیمی است.', show_alert=True)
             return
@@ -185,7 +239,8 @@ class SupportHandler(BaseHandler):
     async def handle_ticket_category(self,callback,category_id):
         user,_=await self.get_or_create_user(callback.from_user)
         state=await self.get_user_state(user)
-        category=await SupportCategory.objects.filter(pk=category_id,brand=self.brand,is_active=True).afirst()
+        from apps.support.ticket_policy import DEFAULT_CATEGORIES
+        category=await SupportCategory.objects.filter(pk=category_id,brand=self.brand,is_active=True,name__in=DEFAULT_CATEGORIES,kind='general').afirst()
         if not category or state.current_state!=BotState.StateType.SUPPORT_TICKET or state.state_data.get('step')!='category':
             await callback.answer('دسته نامعتبر یا فرم قدیمی است.',show_alert=True);return
         if category.kind=='legacy_referrals':
@@ -207,17 +262,14 @@ class SupportHandler(BaseHandler):
         if not await BrandConfiguration.objects.filter(brand=self.brand,allow_manual_referrer=True).aexists():
             await callback.answer('ثبت معرفی‌های گذشته فعلاً فعال نیست.',show_alert=True);return
         await self.update_user_state(user,BotState.StateType.MAIN_MENU)
-        text=("👥 <b>ثبت معرفی‌های از پیش صورت گرفته</b>\n\n"
-            "افرادی که در این سالیان معرفی کردید به ما اعلام کنید تا جزو معرفی‌های شما ثبت شوند!\n"
-            "اگر کاربر مدنظر در حال حاضر اشتراک فعال نداشته باشد، معرفی ثبت نمی‌شود.\n"
-            "هر اشتراک خودتان را در یک تیکت جداگانه ثبت کنید.\n"
-            "پس از بررسی و تأیید اطلاعات توسط ادمین، ثبت به‌صورت خودکار و با فاصله چند ساعت انجام می‌شود.\n\n"
-            "نحوه اعلام؛ در دو خط زیر هم بنویسید:\n"
-            "۱. اسم و فامیل یا اسم تلگرام کاربر (هرچه دقیق‌تر بهتر)\n۲. آیدی تلگرام فرد\n\n"
-            "اگر آیدی تلگرام ندارند، به ادمین پیام دهید و یک پیام ایشان را فوروارد کنید. "
-            "اگر این راه هم شدنی نبود، آن فرد به ادمین پیام بدهد، آیدی تلگرام شما را بفرستد و بگوید شما معرف او بوده‌اید.")
+        text=("👥 <b>ثبت معرفی‌های گذشته</b>\n\n"
+            "قبلاً کسی را معرفی کرده‌اید؟ برای بررسی، این دو مورد را بفرستید:\n\n"
+            "۱. نام و نام خانوادگی\n۲. آیدی تلگرام\n\n"
+            "معرفی افراد دارای اشتراک فعال بررسی می‌شود.\n"
+            "هر فرد یا اشتراک را در یک تیکت جداگانه ثبت کنید.\n\n"
+            "آیدی را ندارید؟ از پشتیبانی کمک بگیرید.")
         await self.render_navigation(callback.message.chat.id,user,text,self.create_keyboard([
-            [{'text':'ثبت کاربر','callback_data':'legacy_referral_ticket','style':'success'}],
+            [{'text':'ثبت کاربر','callback_data':'legacy_referral_ticket'}],
             [{'text':'بازگشت','callback_data':'main_menu'}]]),source_message_id=callback.message.message_id)
         await callback.answer()
 
@@ -239,32 +291,8 @@ class SupportHandler(BaseHandler):
         await callback.answer()
 
     async def handle_ticket_subject(self, message: types.Message, user: User, state: BotState):
-        """Handle ticket subject entry"""
-        subject = message.text.strip()
-
-        if len(subject) < 10:
-            await message.reply("❌ موضوع باید حداقل ۱۰ کاراکتر باشد. لطفاً دوباره وارد کنید:")
-            return
-        if len(subject) > 100:
-            await message.reply("❌ موضوع نباید بیش از ۱۰۰ کاراکتر باشد. لطفاً خلاصه‌تر بنویسید:")
-            return
-
-        state_data = state.state_data or {}
-        state_data["step"] = "description"
-        state_data["subject"] = subject
-
-        await self.update_user_state(user, BotState.StateType.SUPPORT_TICKET, state_data)
-
-        text = f"""
-🎫 <b>ایجاد تیکت جدید</b>
-
-موضوع: <b>{escape(subject)}</b>
-
-📝 لطفاً توضیحات دقیق مشکل خود را بنویسید.
-<i>(حداقل ۲۰ کاراکتر. می‌توانید لاگ‌ها یا جزئیات را اضافه کنید.)</i>
-        """
-        keyboard = self.create_keyboard(self._ticket_device_buttons(state_data.get("device_type", "")) + [[{"text": "🔙 بازگشت", "callback_data": "create_ticket"}]])
-        await self.send_message_with_keyboard(message.chat.id, text, keyboard)
+        await self.update_user_state(user, BotState.StateType.SUPPORT_TICKET, {'step':'category','subject':''})
+        await self.render_ticket_form(message, user)
 
     async def handle_ticket_description(self, message: types.Message, user: User, state: BotState):
         """Handle ticket description entry and create ticket"""
@@ -286,9 +314,9 @@ class SupportHandler(BaseHandler):
             
             # Create ticket atomically
             ticket = await self._create_ticket(user, category, subject, description,
-                device_type=state_data.get("device_type", ""), ticket_id=state_data.get("ticket_id"),
+                device_type=state_data.get("device_type", ""), device_types=state_data.get("device_types", []), ticket_id=state_data.get("ticket_id"),
                 internet_types=state_data.get('internet_types',[]),service_type=state_data.get('service_type',''),
-                provider_id=state_data.get('provider_id'))
+                provider_id=state_data.get('provider_id'), client_app=state_data.get('client_app', ''))
             
         except Exception as exc:
             logger.error("Ticket creation failed (%s)", type(exc).__name__)
@@ -316,8 +344,8 @@ class SupportHandler(BaseHandler):
             logger.warning("Ticket %s saved but admin delivery failed (%s)", ticket.pk, type(exc).__name__)
 
     @sync_to_async
-    def _create_ticket(self, user, category, subject, description, *, device_type="", ticket_id=None,internet_types=None,service_type="",provider_id=None):
-        from apps.support.ticket_policy import INTERNETS,SERVICES
+    def _create_ticket(self, user, category, subject, description, *, device_type="", device_types=None, ticket_id=None,internet_types=None,service_type="",provider_id=None,client_app=""):
+        from apps.support.ticket_policy import INTERNETS,SERVICES,CLIENT_APPS
         with db_transaction.atomic():
             if category.brand_id!=self.brand.pk or user.brand_id!=self.brand.pk:raise ValueError('Invalid ticket brand')
             from apps.vpn_providers.models import VPNProvider
@@ -329,8 +357,10 @@ class SupportHandler(BaseHandler):
                 if provider_id:
                     provider = available.get(pk=provider_id)
                 elif provider_id is None:
-                    owned = list(Subscription.objects.filter(owner=user, brand=self.brand,
-                        vpn_provider__brand=self.brand).exclude(vpn_provider__status='inactive')
+                    owned_query = Subscription.objects.filter(owner=user, brand=self.brand, vpn_provider__brand=self.brand)
+                    if service_type:
+                        owned_query = owned_query.filter(plan__service_category=service_type)
+                    owned = list(owned_query.exclude(vpn_provider__status='inactive')
                         .order_by().values_list('vpn_provider_id', flat=True).distinct()[:2])
                     if len(owned) == 1:
                         provider = available.filter(pk=owned[0]).first()
@@ -350,8 +380,10 @@ class SupportHandler(BaseHandler):
                     "subject": subject, "description": description,
                     "vpn_provider": provider, "related_subscription": related_subscription,
                     "device_type": device_type if device_type in self.DEVICE_LABELS else "",
+                    "device_types": list(dict.fromkeys(k for k in (device_types or ([device_type] if device_type else [])) if k in self.DEVICE_LABELS)),
                     "internet_types":list(dict.fromkeys(k for k in (internet_types or []) if k in INTERNETS)),
                     "service_type":service_type if service_type in SERVICES else "",
+                    "client_app":client_app if client_app in CLIENT_APPS else "",
                     "status": SupportTicket.TicketStatus.OPEN,
                     "priority": category.default_priority, "source": SupportTicket.TicketSource.TELEGRAM,
                 },
@@ -463,11 +495,12 @@ class SupportHandler(BaseHandler):
 {self._preview(ticket.description)}
         """
 
-        from apps.support.ticket_policy import INTERNETS,SERVICES
+        from apps.support.ticket_policy import INTERNETS,SERVICES,CLIENT_APPS
         if ticket.internet_types:text += "\n🌐 اینترنت: " + "، ".join(INTERNETS.get(k,k) for k in ticket.internet_types)
+        if ticket.client_app in CLIENT_APPS:text += '\n📲 برنامه: ' + CLIENT_APPS[ticket.client_app]
         if ticket.service_type:text += "\n🩺 سرویس: " + SERVICES.get(ticket.service_type,ticket.service_type)
-        if ticket.device_type:
-            text += f"\n📱 دستگاه: {self.DEVICE_LABELS.get(ticket.device_type, ticket.device_type)}"
+        if ticket.device_description:
+            text += f"\n📱 دستگاه‌ها: {ticket.device_description}"
 
         if messages:
             text += "\n\n━━━━━━━━━━━━━━━━━━━━\n"
@@ -549,6 +582,34 @@ class SupportHandler(BaseHandler):
         ])
         await self._safe_edit_or_send(callback, text, keyboard)
         await callback.answer()
+
+    async def handle_native_ticket_reply(self, message, user):
+        """Accept only replies to this bot's ticket answer in the owner's chat."""
+        replied = message.reply_to_message
+        if (message.chat.type != 'private' or not replied or not replied.from_user
+                or replied.from_user.id != self.bot.id or not replied.reply_markup):
+            return False
+        ticket_id = None
+        for row in replied.reply_markup.inline_keyboard:
+            for button in row:
+                match = re.fullmatch(r'ticket_reply_(\d+)', button.callback_data or '')
+                if match:
+                    ticket_id = int(match.group(1))
+                    break
+        if ticket_id is None:
+            return False
+        ticket = await SupportTicket.objects.filter(pk=ticket_id, customer=user, brand=self.brand).afirst()
+        if not ticket:
+            await message.reply('این تیکت متعلق به حساب شما نیست.')
+            return True
+        if ticket.status in {'closed', 'cancelled', 'resolved'}:
+            await message.reply('این تیکت بسته شده است؛ برای مشکل جدید تیکت ثبت کنید.')
+            return True
+        await self.update_user_state(user, BotState.StateType.SUPPORT_TICKET)
+        await self.update_user_state(user, BotState.StateType.SUPPORT_TICKET,
+                                    {'step': 'reply', 'ticket_id': ticket.pk})
+        await self.handle_ticket_reply(message, user, await self.get_user_state(user))
+        return True
 
     async def handle_ticket_reply(self, message: types.Message, user: User, state: BotState):
         """Save the reply message and notify admins"""
@@ -996,9 +1057,10 @@ class SupportHandler(BaseHandler):
 {self._preview(ticket.description)}
         """
 
-        from apps.support.ticket_policy import INTERNETS,SERVICES
+        from apps.support.ticket_policy import INTERNETS,SERVICES,CLIENT_APPS
         context=[]
-        if ticket.device_type:context.append("📱 دستگاه: "+self.DEVICE_LABELS.get(ticket.device_type,ticket.device_type))
+        if ticket.client_app in CLIENT_APPS:context.append("📲 برنامه: "+CLIENT_APPS[ticket.client_app])
+        if ticket.device_description:context.append("📱 دستگاه‌ها: "+ticket.device_description)
         if ticket.internet_types:context.append("🌐 اینترنت: "+"، ".join(INTERNETS.get(k,k) for k in ticket.internet_types))
         if ticket.service_type:context.append("🩺 سرویس: "+SERVICES.get(ticket.service_type,ticket.service_type))
         if context:admin_text+="\n"+"\n".join(context)
@@ -1024,7 +1086,8 @@ class SupportHandler(BaseHandler):
 💬 <b>پاسخ جدید به تیکت</b>
 
 🎫 شماره: <code>{ticket.ticket_number}</code>
-👤 کاربر: {escape(user.full_name or user.username)}
+👤 کاربر: {escape(user.full_name or user.username)} (<code>{user.telegram_id}</code>)
+📌 موضوع: {escape(ticket.subject)}
 
 📝 پیام:
 {self._preview(content)}

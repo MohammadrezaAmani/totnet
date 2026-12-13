@@ -56,16 +56,6 @@ class RewardsHandler(BaseHandler):
             is_cashed_out=False,
         ).aaggregate(total=Sum("amount"))
         box_points = open_box["total"] or 0
-        completed_normal_points = await ReferralReward.objects.filter(
-            user=user,
-            brand=self.brand,
-            reward_type__in=["normal_point", "profile_point"],
-            status=ReferralReward.RewardStatus.PROCESSED,
-            is_cashed_out=True,
-        ).aaggregate(total=Sum("cash_value"))
-
-        current_cash = await sync_to_async(available_purchase_credit)(
-            user_id=user.pk,brand_id=self.brand.pk,currency=self.brand.currency)
         from apps.orders.models import Wallet
         wallet_cash = await Wallet.objects.filter(user_id=user.pk,brand_id=self.brand.pk,
             currency=self.brand.currency).values_list('balance',flat=True).afirst() or 0
@@ -73,17 +63,16 @@ class RewardsHandler(BaseHandler):
         text = f"""
 🔬 <b>مدرک پزشک و امتیازات</b>
 
-📦 <b>جعبه قرص‌ها</b>
+📦 <b>جعبه قرص</b>
 💊 قرص‌های موجود در جعبه فعلی: {int(box_points)}
-• تعداد قرص لازم برای نقد شدن کامل امتیاز: {pills_needed}
-💰 امتیاز نقد فعلی (کیف پول): {self.format_price(wallet_cash, self.brand.currency)}
-قابل‌استفاده در خرید: {self.format_price(current_cash, self.brand.currency)}
-• جمع ارزش قرص‌های نقدشده: {self.format_price(completed_normal_points["total"] or 0, self.brand.currency)}
+• تعداد قرص لازم برای نقد شدن کامل جعبه: {pills_needed}
+💰 موجودی نقد: {self.format_price(wallet_cash, self.brand.currency)}
 
 جمع ارزش هر ۳ قرص = یک امتیاز نقدی
 
-🔬 <b>مدرک پزشک:</b> {level_name}
-با فعالیت بیشتر در این سیستم اعتبار و جایگاه شما در این جامعه پزشکی ارتقا می‌یابد و از مزایای بیشتری بهره‌مند خواهید شد.
+🔬 <b>مدرک پزشکی:</b> {level_name}
+با فعالیت بیشتر و افزایش اعتبار شما در این جامعه، دسترسی به مزایای بیشتر، جالب و مفیدی برای شما باز میشود!
+حتی فکرشم نمیکنی!
 
 🧾 <b>جمع کل تخفیفات نقدی خرج‌شده:</b> {self.format_price(spent_discounts, self.brand.currency)}
         """
@@ -228,21 +217,24 @@ class RewardsHandler(BaseHandler):
         await self.show_achievements(callback, answer_callback=False)
 
     async def show_how_to_earn(self, callback: types.CallbackQuery):
-        text = """💊شما جزوی از کادر پزشکی هستید و سهم بزرگی در این جامعه دارید
-💊با هر بار خرید کاربری که توسط شما معرفی شده، بخشی از مبلغ خرید به شما تعلق می‌گیرد
-💊محاسبه و دریافت این امتیازات تا ابد پابرجاست تا به این واسطه خیلی زود هزینه اینترنت شما صفر شود
-💊هر خرید دوستان شما معادل یک قرص است
-💊هر قرص به تنهایی قابل نقد شدن نیست و باید تعدادش مضربی از ۳ باشد
-💊جمع ارزش هر ۳ قرص = یک امتیاز نقدی
-💊ارزش هر قرص متفاوت است و بستگی به خرید ثبت شده توسط دوست شما دارد
+        text = """👨🏾‍⚕️<b>شما عضو این کادر پزشکی هستید ، پس در سودی که باعثش هستید سهیم خواهید بود!</b>
 
-💉سهم DR.VPN در صفر کردن مخارج اینترنت شما طراحی این سیستم بوده
-فعالیت بیشتر شما برای خودتون و اطرافیانتون مفید خواهد بود"""
+🦠هرکاربری که معرفی میکنی ، با هربار خرید اون ، بخش عادلانه ای از <b>سود</b> اون خرید به شما تعلق میگیره!
+
+🩻تا هر زمان که کاربر معرفی شده از خدمات ما استفاده میکنه،با هر خریدش یک قرص دریافت میکنید.نه یکبار و نه مقدار ثابت،<b>شما کاملا سهیم هستید</b>
+
+💊با پر شدن جعبه قرص شما، <b>جمع ارزش قرص های داخل جعبه</b> ، نقد شده و به کیف پول نقدی شما منتقل میشود!
+💉شما در خرید های خودت از این امتیازات استفاده میکنی و مبلغ دریافت خدماتت برای همیشه صفر میشه!
+
+👨🏾‍⚕️سهم دکتر ساخت این سیستم بود،
+و تو فقط کافیه با ربات و اتفاقات داخلش پیش بری و فعالیت کافی و مداومی داشته باشی!"""
         keyboard = self.create_keyboard(
             [
+                [{"text": "یک تجویز مهم!", "callback_data": "important_prescription", "style": "success"}],
                 [{"text": "👥 معرفی دوستان", "callback_data": "referral_system"}],
                 [{"text": "🏆 چالش‌های فعال", "callback_data": "active_challenges"}],
                 [{"text": "🔙 بازگشت", "callback_data": "rewards"}],
+                [{"text": "🩺 منوی اصلی", "callback_data": "main_menu"}],
             ]
         )
         try:
@@ -252,6 +244,18 @@ class RewardsHandler(BaseHandler):
         except Exception as exc:
             logger.warning("Could not edit reward help message: %s", exc)
             await self.send_message_with_keyboard(callback.message.chat.id, text, keyboard)
+        await callback.answer()
+
+    async def show_important_prescription(self, callback: types.CallbackQuery):
+        text = ("دیر یا زود برای همیشه هزینه هات صفر میشه ، لینکت فقط به افراد نزدیک و مطمئنت هدیه بده!\n\n"
+                "افرادی که پر مصرفند و افرادی که دوستای زیادی دارند برای معرفیت مفید تر هستند!😉")
+        keyboard = self.create_keyboard([
+            [{"text":"معرفی دوستان","callback_data":"referral_system","style":"success","preserve_presentation":True}],
+            [{"text":"منو اصلی","callback_data":"main_menu","preserve_presentation":True}],
+        ])
+        await self.render_navigation(callback.message.chat.id,
+            (await self.get_or_create_user(callback.from_user))[0], text, keyboard,
+            source_message_id=callback.message.message_id)
         await callback.answer()
 
     async def show_leaderboard(self, callback: types.CallbackQuery):

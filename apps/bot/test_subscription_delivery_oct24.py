@@ -48,7 +48,7 @@ class ConnectixDeliveryTests(SimpleTestCase):
         keyboard = bot.send_message.await_args.kwargs["reply_markup"]
         callbacks = [button["callback_data"] for row in keyboard for button in row]
         self.assertEqual(callbacks, ["rename_subscription_15", "useful_category_downloads",
-                                     "useful_category_install", "useful_content", "main_menu"])
+                                     "useful_content", "main_menu"])
         self.assertEqual(keyboard[0][0]["style"], "success")
         bot.send_photo.assert_awaited_once()
         # The menu must be the last bot message, below the QR photo.

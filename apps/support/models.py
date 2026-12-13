@@ -111,7 +111,9 @@ class SupportTicket(models.Model):
         ]
     )
     internet_types = models.JSONField(default=list, blank=True)
+    device_types = models.JSONField(default=list, blank=True, verbose_name="دستگاه‌های مرتبط با تیکت")
     service_type = models.CharField(max_length=24,blank=True)
+    client_app = models.CharField(max_length=24, blank=True, default="", verbose_name="برنامهٔ مورد استفاده")
     legacy_referral_target = models.ForeignKey("accounts.User",null=True,blank=True,on_delete=models.SET_NULL,related_name="legacy_referral_tickets")
     legacy_referral_approved_at = models.DateTimeField(null=True,blank=True,editable=False)
     legacy_referral_reviewed_by = models.ForeignKey("accounts.User",null=True,blank=True,on_delete=models.SET_NULL,related_name="reviewed_legacy_referrals",editable=False)
@@ -169,6 +171,17 @@ class SupportTicket(models.Model):
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    @property
+    def selected_devices(self):
+        choices = dict(self._meta.get_field("device_type").choices)
+        values = self.device_types if isinstance(self.device_types, list) and self.device_types else [self.device_type]
+        return list(dict.fromkeys(value for value in values if isinstance(value, str) and value in choices))
+
+    @property
+    def device_description(self):
+        choices = dict(self._meta.get_field("device_type").choices)
+        return "، ".join(choices[value] for value in self.selected_devices)
 
     class Meta:
         db_table = "support_tickets"

@@ -20,6 +20,7 @@ async def abroadcast_message(
     buttons_data: list = None,
     parse_mode: str = "HTML",
     delete_after_seconds: int | None = None,
+    inbox_key: str | None = None,
 ):
     """Async Publish a broadcast message to Redis channel for async processing"""
 
@@ -35,6 +36,9 @@ async def abroadcast_message(
     if delete_after_seconds is not None:
         payload["delete_after_seconds"] = delete_after_seconds
 
+    if delete_after_seconds is None:
+        from asgiref.sync import sync_to_async
+        await sync_to_async(_mirror_broadcast)(brand_id,user_ids,text,buttons_data,msg_type,file_id,parse_mode,inbox_key)
     try:
         await redis_client_async.publish(
             f"broadcast_channel:{brand_id}", json.dumps(payload)
@@ -57,6 +61,7 @@ def broadcast_message(
     buttons_data: list = None,
     parse_mode: str = "HTML",
     delete_after_seconds: int | None = None,
+    inbox_key: str | None = None,
 ):
     """Sync Publish a broadcast message to Redis channel for async processing"""
 
@@ -72,6 +77,8 @@ def broadcast_message(
     if delete_after_seconds is not None:
         payload["delete_after_seconds"] = delete_after_seconds
 
+    if delete_after_seconds is None:
+        _mirror_broadcast(brand_id,user_ids,text,buttons_data,msg_type,file_id,parse_mode,inbox_key)
     try:
         redis_client.publish(f"broadcast_channel:{brand_id}", json.dumps(payload))
         logger.info(
@@ -81,3 +88,13 @@ def broadcast_message(
     except Exception as e:
         logger.error(f"Failed to publish sync broadcast: {e}")
         return False
+
+def _mirror_broadcast(brand_id,user_ids,text,buttons,msg_type,file_id,parse_mode,key):
+    try:
+        from apps.bot.inbox import mirror_broadcast
+        from html import escape
+        from django.db import transaction
+        with transaction.atomic():
+            mirror_broadcast(brand_id,user_ids,text if parse_mode=='HTML' else escape(text),buttons,msg_type,file_id,key)
+    except Exception as exc:
+        logger.warning('Broadcast inbox copy failed (%s)',type(exc).__name__)

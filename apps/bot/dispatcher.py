@@ -25,6 +25,7 @@ from apps.bot.handlers.profile import ProfileHandler
 from apps.bot.handlers.purchase import PurchaseHandler, PurchaseStep
 from apps.bot.handlers.referrals import ReferralsHandler
 from apps.bot.handlers.rewards import RewardsHandler
+from apps.bot.handlers.inbox import InboxHandler
 from apps.bot.handlers.start import StartHandler
 from apps.bot.handlers.stats import StatsHandler
 from apps.bot.handlers.subscription_hiddify import SubscriptionHiddifyHandler
@@ -83,8 +84,8 @@ class MultiBrandDispatcher:
                 )
             from aiogram import types
             try:
-                await bot.set_my_commands([types.BotCommand(command="start", description="🩺 منوی اصلی کلینیک"),types.BotCommand(command="help",description="🩹 راهنمای کلینیک")])
-                await bot.set_chat_menu_button(menu_button=types.MenuButtonCommands())
+                await bot.delete_my_commands()
+                await bot.set_chat_menu_button(menu_button=types.MenuButtonDefault())
             except Exception as exc:
                 logger.warning("Could not configure clinic menu (%s)",type(exc).__name__)
             dp = Dispatcher()
@@ -106,6 +107,7 @@ class MultiBrandDispatcher:
                 "challenges": ChallengesHandler(bot, brand),
                 "wallet": WalletHandler(bot, brand),
                 "rewards": RewardsHandler(bot, brand),
+                "inbox": InboxHandler(bot, brand),
                 "help": HelpHandler(bot, brand),
                 "admin": AdminHandler(bot, brand),
                 "admin_hiddify": HiddifyAdminHandler(bot, brand),
@@ -256,9 +258,14 @@ class MultiBrandDispatcher:
             from types import SimpleNamespace
             from apps.accounts.models import UserProfile
             user, _ = await handlers["start"].get_or_create_user(message.from_user)
+            await handlers["start"].delete_user_input(message)
             profile = await UserProfile.objects.filter(user=user).afirst()
             if not user.full_name:
                 await handlers["start"].show_profile_setup(message.chat.id,user)
+                return
+            current = await handlers["start"].get_user_state(user)
+            if current.current_state == BotState.StateType.PROFILE_SETUP:
+                await handlers["start"].start_profile_setup(message.chat.id, user)
                 return
             if await handlers["start"].show_channel_gate_if_required(message.chat.id,user):
                 return
@@ -345,6 +352,9 @@ class MultiBrandDispatcher:
                 await handlers['representatives'].handle_reply(message, user, state)
                 return
             if await handlers["start"].show_channel_gate_if_required(message.chat.id, user):
+                return
+
+            if "support" in handlers and await handlers["support"].handle_native_ticket_reply(message, user):
                 return
 
             if state.current_state == "profile_setup":
@@ -585,9 +595,9 @@ class MultiBrandDispatcher:
                     or data.startswith(("onboarding_", "setup_device_"))
                 )
                 if (state.current_state == BotState.StateType.PROFILE_SETUP and
-                    not onboarding and data != "verify_channel_join" and
-                    not user.full_name):
-                    await callback.answer("ابتدا نام خود را ثبت کنید.", show_alert=True)
+                    not onboarding and data != "verify_channel_join"):
+                    await handlers["start"].start_profile_setup(callback.message.chat.id, user)
+                    await callback.answer()
                     return
             if data == "verify_channel_join":
                 await handlers["start"].verify_channel_join(callback)
@@ -644,6 +654,20 @@ class MultiBrandDispatcher:
             ]:
                 await handlers["start"].handle_profile_setup_callback(callback)
 
+            elif data == "inbox" or data.startswith("inbox_list_"):
+                inbox_handler = handlers.get('inbox') or InboxHandler(handlers['start'].bot,handlers['start'].brand)
+                if data == 'inbox':
+                    await inbox_handler.show_inbox(callback)
+                else:
+                    parts=data.split('_')
+                    if len(parts)==4 and parts[3].isdecimal():
+                        await inbox_handler.show_inbox(callback,parts[2],int(parts[3]))
+                    else:await callback.answer('درخواست نامعتبر است.',show_alert=True)
+            elif data.startswith("inbox_item_"):
+                value=data.removeprefix('inbox_item_')
+                if value.isdecimal():
+                    await (handlers.get('inbox') or InboxHandler(handlers['start'].bot,handlers['start'].brand)).show_item(callback,int(value))
+                else:await callback.answer('درخواست نامعتبر است.',show_alert=True)
             elif data == "referral_system":
                 await handlers["referrals"].show_referral_menu(callback)
             elif data in {"manual_referrer","legacy_referrals"}:
@@ -679,6 +703,8 @@ class MultiBrandDispatcher:
                 await handlers["purchase"].show_subscription_plans(callback)
             elif data.startswith("cancel_purchase_"):
                 await handlers["purchase"].cancel_purchase(callback, data.removeprefix("cancel_purchase_"))
+            elif data == "purchase_question":
+                await callback.answer()
             elif data.startswith("pf:"):
                 await handlers["purchase"].handle_plan_filter(callback)
             elif data.startswith("purchase_category_"):
@@ -693,7 +719,7 @@ class MultiBrandDispatcher:
                 await handlers["purchase"].show_service_guide(callback)
             elif data.startswith("select_plan_"):
                 plan_id = int(data.split("_")[2])
-                await handlers["purchase"].show_plan_details(callback, plan_id)
+                await handlers["purchase"].select_catalog_plan(callback, plan_id)
             elif data.startswith("purchase_coupon_"):
                 await handlers["purchase"].request_purchase_coupon(
                     callback, data.removeprefix("purchase_coupon_")
@@ -716,7 +742,7 @@ class MultiBrandDispatcher:
                 )
             elif data.startswith("buy_for_other_"):
                 plan_id = int(data.split("_")[3])
-                await handlers["purchase"].initiate_purchase(callback, plan_id, "other")
+                await handlers["purchase"].initiate_purchase(callback, plan_id, "other", use_wallet_credit=False)
 
 
             elif data.startswith("admin_confirm_wallet_"):
@@ -1173,8 +1199,15 @@ class MultiBrandDispatcher:
                 await handlers["support"].show_support_menu(callback)
             elif data == "create_ticket":
                 await handlers["support"].show_create_ticket(callback)
+            elif data in {"ticket_custom_subject", "ticket_topics", "ticket_options"}:
+                destination = {"ticket_custom_subject": "subject", "ticket_topics": "category", "ticket_options": "options"}[data]
+                await handlers["support"].ticket_navigation(callback, destination)
+            elif data == "ticket_noop":
+                await callback.answer()
             elif data == "ticket_continue":
                 await handlers["support"].continue_ticket(callback)
+            elif data.startswith("ticket_app_"):
+                await handlers["support"].select_ticket_option(callback,"client_app",data.removeprefix("ticket_app_"))
             elif data.startswith("ticket_net_"):
                 await handlers["support"].select_ticket_option(callback,"internet_types",data.removeprefix("ticket_net_"))
             elif data.startswith("ticket_provider_"):
@@ -1242,6 +1275,8 @@ class MultiBrandDispatcher:
                 await handlers["rewards"].show_rewards(callback)
             elif data.startswith("claim_reward:"):
                 await handlers["rewards"].redeem_reward(callback, data.partition(":")[2])
+            elif data == "important_prescription":
+                await handlers["rewards"].show_important_prescription(callback)
             elif data == "how_to_earn":
                 await handlers["rewards"].show_how_to_earn(callback)
             elif data == "leaderboard":

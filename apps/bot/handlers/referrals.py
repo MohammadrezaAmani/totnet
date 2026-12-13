@@ -94,26 +94,12 @@ class ReferralsHandler(BaseHandler):
         bot_username = await self.get_bot_username()
         referral_url = f"https://t.me/{bot_username}?start={referral_link.code}"
 
-        successful_qs = self._successful_referrals_queryset(user)
-        successful_referrals = await successful_qs.acount()
         joined_referrals = await Referral.objects.filter(
             referrer=user, brand=self.brand
         ).exclude(status=Referral.ReferralStatus.REJECTED).acount()
-        now = timezone.now()
-        active_referrals = await successful_qs.filter(
-            referee__owned_subscriptions__brand=self.brand,
-            referee__owned_subscriptions__status=Subscription.SubscriptionStatus.ACTIVE,
-        ).filter(
-            Q(referee__owned_subscriptions__expires_at__isnull=True)
-            | Q(referee__owned_subscriptions__expires_at__gt=now)
-        ).distinct().acount()
+        from apps.referrals.progress import active_referral_count
+        active_referrals = await active_referral_count(user.pk, self.brand.pk)
 
-        pills = await pill_progress(user_id=user.pk, brand_id=self.brand.pk)
-        added_line = (
-            "با امتیازهای نقدی خود می‌توانید هزینه خرید و تمدید اشتراک را کاهش دهید."
-            if pills["outstanding"] > 0
-            else "با معرفی دوستان و خریدهای موفق آن‌ها، قرص و امتیاز نقدی دریافت کنید."
-        )
         text = f"""
 👥 <b>معرفی دوستان</b>
 
@@ -121,18 +107,17 @@ class ReferralsHandler(BaseHandler):
 {referral_url}
 
 📊 <b>آمار معرفی:</b>
-• عضوشده با لینک شما: {joined_referrals}
-• معرفی‌های موفقِ تأییدشده: {successful_referrals}
-• معرفی‌های دارای اشتراک فعال: {active_referrals}
+• تعداد کل معرفی ها: {joined_referrals}
+• معرفی های فعال فعلی: {active_referrals}
 
-👥 لینک اختصاصی خود را برای دوستانتان بفرستید. با عضویت و خرید موفق کاربران معرفی‌شده، مطابق قوانین طرح امتیاز می‌گیرید.
-{added_line}
-موجودی نقد قابل‌استفاده به‌صورت خودکار در قیمت‌های خرید و تمدید لحاظ می‌شود.
+💊<b>لینک اختصاصی شما یک هدیه برای دوستان و افراد امن و نزدیک شماست .</b>
+🦠براشون بفرستید تا علاوه بر شما اون ها هم از این سیستم منفعت ببرند.
+عضویت موفق یعنی کاربر وارد شده و خرید انجام دهد تا امتیازش برای شما لحاظ شود.
         """
 
         rows = [
-            [{"text": "📤 اشتراک‌گذاری لینک", "copy_text": {"text": referral_url}}],
-            [{"text": "🧰 محتواهای من", "callback_data": "referral_materials"}],
+            [{"text": "کپی", "copy_text": {"text": referral_url}, "style": "success"}],
+            [{"text": "کارت های معرفی من", "callback_data": "referral_materials"}],
             [{"text": "📈 آمار معرفی", "callback_data": "referral_stats"}],
         ]
         if await BrandConfiguration.objects.filter(
@@ -203,14 +188,8 @@ class ReferralsHandler(BaseHandler):
         joined_referrals = await Referral.objects.filter(
             referrer=user, brand=self.brand
         ).exclude(status=Referral.ReferralStatus.REJECTED).acount()
-        now = timezone.now()
-        active_referrals = await successful_qs.filter(
-            referee__owned_subscriptions__brand=self.brand,
-            referee__owned_subscriptions__status=Subscription.SubscriptionStatus.ACTIVE,
-        ).filter(
-            Q(referee__owned_subscriptions__expires_at__isnull=True)
-            | Q(referee__owned_subscriptions__expires_at__gt=now)
-        ).distinct().acount()
+        from apps.referrals.progress import active_referral_count
+        active_referrals = await active_referral_count(user.pk, self.brand.pk)
 
         text = f"""
 📈 <b>آمار معرفی</b>

@@ -33,6 +33,29 @@ def compact_plan_specs(plan):
     return " ".join(item.translate(PERSIAN_DIGITS) for item in details) + plan_gift_label(plan)
 
 
+def imported_subscription_confirmation(subscription):
+    """State the real service category, account limits and configured gift days."""
+    from html import escape
+    plan = subscription.plan
+    if plan:
+        traffic = ("نامحدود" if plan.plan_type == "unlimited" else
+                   f"{number(plan.traffic_limit_gb)}گیگ" if plan.traffic_limit_gb is not None else "زمانی")
+        specs = f"💉{traffic} 📝{subscription_service_label(subscription)} {number(plan.max_users)}کاربر"
+        if plan.duration_value and plan.duration_unit in DURATION_LABELS:
+            specs += f" {number(plan.duration_value)}{DURATION_LABELS[plan.duration_unit]}"
+        from .policy import plan_gift_days
+        days = plan_gift_days(plan)
+        if days:
+            specs += f" {days}روز هدیه"
+        specs = specs.translate(PERSIAN_DIGITS)
+    else:
+        specs = f"📝{subscription_service_label(subscription)} · {subscription_plan_label(subscription)}"
+    return ("اشتراک\n\n" + escape(specs) +
+        "\nتایید شد و در بخش اشتراک های من قابل دسترس است.\n\n"
+        "👨🏽‍⚕اشتراک های دیگر خود را درصورت وجود ثبت کنید.\n\n"
+        "حتما اشتراک خود را نام گذاری کنید،مثلا : لپتاپ خودم")
+
+
 def connectix_service_category(group_name, fallback="normal"):
     normalized = " ".join(
         str(group_name or "").replace("\u200c", " ").casefold().split()
@@ -111,7 +134,7 @@ def subscription_plan_label(subscription):
 
 def subscription_service_label(subscription):
     if subscription.plan_id:
-        return {"normal": "نرمال", "royal": "رویال", "iran_ip": "آی‌پی ایران"}.get(
+        return {"normal": "نرمال", "royal": "رویال", "iran_ip": "ip ایران"}.get(
             subscription.plan.service_category, subscription.plan.get_service_category_display()
         )
     remote = getattr(subscription, "remote_account", None)

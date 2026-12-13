@@ -126,7 +126,7 @@ class CheckoutSelectionTests(TestCase):
                                   brand_id=self.brand.pk, allow_partial=True)
         self.assertEqual(Payment.objects.filter(order=order).count(), 1)
 
-    def test_card_selection_respects_order_color_and_quote_is_delayed(self):
+    def test_card_selection_keeps_order_uses_neutral_choices_and_delays_quote(self):
         BrandPaymentMethod.objects.create(
             brand=self.brand, name="کارت", payment_type="card_transfer",
             button_style="success", display_order=1,
@@ -143,9 +143,9 @@ class CheckoutSelectionTests(TestCase):
         async_to_sync(self.handler.show_card_transfer_payment)(self.callback, str(order.order_id))
         markup = self.handler.edit_message_with_keyboard.await_args.args[3]
         self.assertEqual(markup[0][0]["callback_data"], f"select_card_{card2.pk}_{order.order_id}")
-        self.assertEqual(markup[0][0]["style"], "success")
+        self.assertIsNone(markup[0][0]["style"])
         self.assertEqual(markup[1][0]["callback_data"], f"select_card_{card1.pk}_{order.order_id}")
-        self.assertEqual(markup[1][0]["style"], "danger")
+        self.assertIsNone(markup[1][0]["style"])
         from apps.orders.models import CardTransferQuote
         self.assertFalse(CardTransferQuote.objects.filter(order=order).exists())
         async_to_sync(self.handler.show_selected_card)(self.callback, str(order.order_id), card2.pk)

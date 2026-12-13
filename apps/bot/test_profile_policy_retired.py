@@ -29,15 +29,16 @@ class ProfilePolicyTests(TestCase):
         result.edit_message_with_keyboard=AsyncMock()
         return result
 
-    def test_profile_menu_has_no_bonus_button_and_labels_have_own_lines(self):
+    def test_profile_menu_is_compact_and_has_no_bonus_button(self):
         handler=self.handler(ProfileHandler)
         async_to_sync(handler.show_my_profile)(self.callback())
         text=handler.render_navigation.await_args.args[2]
         keyboard=handler.render_navigation.await_args.args[3]
-        self.assertIn('\n📱 تلفن:',text)
-        self.assertIn('\n🎂 تاریخ تولد:',text)
-        self.assertIn('\n💻 دستگاه‌ها:',text)
-        self.assertIn('مسیر رایگان شدن دائمی خدمات',text)
+        self.assertNotIn('\n📱 تلفن:',text)
+        self.assertNotIn('\n🎂 تاریخ تولد:',text)
+        self.assertNotIn('\n💻 دستگاه‌ها:',text)
+        self.assertNotIn('مسیر رایگان شدن دائمی خدمات',text)
+        self.assertIn('پروفایل خود را تکمیل کنید',text)
         self.assertNotIn('complete_profile',[b.callback_data for row in keyboard.inline_keyboard for b in row])
         async_to_sync(handler.edit_profile)(self.callback())
         keyboard=handler.render_navigation.await_args.args[3]
@@ -89,6 +90,6 @@ class ProfilePolicyTests(TestCase):
         handler=self.handler(RewardsHandler)
         async_to_sync(handler.show_rewards)(self.callback())
         text=handler.edit_message_with_keyboard.await_args.args[2]
-        self.assertIn('امتیاز نقد فعلی (کیف پول): 5,000 تومان',text)
-        self.assertIn('قابل‌استفاده در خرید: 0 تومان',text)
-        self.assertIn('جمع ارزش قرص‌های نقدشده: 20,000 تومان',text)
+        self.assertIn('موجودی نقد: 5,000 تومان',text)
+        self.assertNotIn('قابل‌استفاده در خرید:',text)
+        self.assertNotIn('جمع ارزش قرص‌های نقدشده:',text)

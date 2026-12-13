@@ -154,10 +154,19 @@ class BotConnectixFlowTests(TestCase):
     def import_plan(self):
         with (
             patch("apps.vpn_providers.tasks._client", side_effect=self.provider_client),
-            patch("apps.vpn_providers.tasks.call_command"),
         ):
             self.assertEqual(sync_connectix_plans.run(self.provider.pk), 1)
         return SubscriptionPlan.objects.get(vpn_provider=self.provider)
+
+    def test_catalog_sync_does_not_create_commercial_programs(self):
+        from apps.referrals.models import (
+            ReferralProgram, RewardService, ChallengeProgram, ReferralLevel, Achievement,
+        )
+        models = (ReferralProgram, RewardService, ChallengeProgram, ReferralLevel, Achievement)
+        before = {model: model.objects.count() for model in models}
+        self.import_plan()
+        for model in models:
+            self.assertEqual(model.objects.count(), before[model])
 
     def test_remote_archive_hides_local_plan_after_successful_sync(self):
         plan = self.import_plan()
@@ -165,7 +174,6 @@ class BotConnectixFlowTests(TestCase):
         upstream_client = self.provider_client()
         with (
             patch("apps.vpn_providers.tasks._client", return_value=upstream_client),
-            patch("apps.vpn_providers.tasks.call_command"),
             patch.object(upstream_client.client, "get_seller_plans", new_callable=AsyncMock, return_value=[]),
         ):
             self.assertEqual(sync_connectix_plans.run(self.provider.pk), 0)
@@ -192,7 +200,6 @@ class BotConnectixFlowTests(TestCase):
         updater = self.provider_client()
         with (
             patch("apps.vpn_providers.tasks._client", return_value=updater),
-            patch("apps.vpn_providers.tasks.call_command"),
             patch.object(updater.client, "get_seller_plans", new_callable=AsyncMock, return_value=[upstream_plan]),
         ):
             self.assertEqual(sync_connectix_plans.run(self.provider.pk), 1)
@@ -339,7 +346,6 @@ class BotConnectixFlowTests(TestCase):
         )
         with (
             patch("apps.vpn_providers.tasks._client", return_value=client),
-            patch("apps.vpn_providers.tasks.call_command"),
             self.captureOnCommitCallbacks(execute=True),
         ):
             sync_connectix_plans.run(self.provider.pk)

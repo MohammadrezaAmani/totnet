@@ -27,18 +27,43 @@ class PurchaseContextTests(TestCase):
         self.click('next');self.assertEqual(self.picker()['stage'],'ranges')
         self.click('back');self.assertEqual(self.picker()['devices'],['iphone','windows'])
 
-    def test_colors_only_mark_headers_mobile_devices_and_one_two_users(self):
-        self.plan(30,users=1);self.plan(30,users=2);self.plan(30,users=3)
+    def test_purchase_questions_are_blue_and_choices_neutral(self):
+        self.plan(30, users=1)
+        self.plan(30, users=2)
         self.open_service()
-        def find(action,value):
-            return next(b for b in self.buttons() if b.callback_data.endswith(':'+action+':'+value))
-        self.assertEqual(find('header','internet').style,'success')
-        self.assertEqual(find('device','iphone').style,'success')
-        self.assertEqual(find('users','1').style,'success')
-        self.assertEqual(find('users','2').style,'success')
-        self.assertIsNone(find('users','3').style)
-        self.assertIsNone(find('internet','mci').style)
-        self.assertIsNone(find('duration','m1').style)
+        buttons = self.buttons()
+        self.assertEqual(len([b for b in buttons if ':header:' in b.callback_data]), 2)
+        for button in buttons:
+            self.assertEqual(button.style, 'primary' if ':header:' in button.callback_data else 'success' if ':next:' in button.callback_data else None)
+        self.assertFalse(any(':preferences:' in b.callback_data for b in buttons))
+        self.click('users', '2')
+        selected = next(b for b in self.buttons() if b.callback_data.endswith(':users:2'))
+        self.assertIn('✓', selected.text)
+        self.assertIsNone(selected.style)
+
+    def test_optional_pages_keep_selections_and_return_to_purchase(self):
+        self.plan(30)
+        self.open_service()
+        self.click('duration', 'm1')
+        self.click('users', '1')
+        self.click('preferences', 'device')
+        self.assertEqual(self.picker()['stage'], 'devices')
+        self.click('device', 'iphone')
+        self.click('device', 'windows')
+        self.assertEqual(self.picker()['stage'], 'devices')
+        self.assertFalse(any(':internet:' in b.callback_data for b in self.buttons()))
+        self.click('preferences', 'internet')
+        self.click('internet', 'mci')
+        self.click('internet', 'adsl')
+        self.assertEqual(self.picker()['stage'], 'internets')
+        self.assertEqual(sum(b.style == 'success' for b in self.buttons()), 0)
+        self.click('preferences_done')
+        self.assertEqual(self.picker()['stage'], 'bundle')
+        self.assertEqual(self.picker()['devices'], ['iphone', 'windows'])
+        self.assertEqual(self.picker()['internets'], ['mci', 'adsl'])
+        self.click('next')
+        self.assertEqual(self.picker()['stage'], 'ranges')
+        self.assertEqual(Order.objects.count(), 0)
 
     def test_deselection_and_missing_required_filters_do_not_advance(self):
         self.plan(30);self.open_service()
@@ -66,15 +91,20 @@ class PurchaseContextTests(TestCase):
         self.assertEqual(gift.selection_context['devices'],['windows'])
         self.assertEqual(UserProfile.objects.get(user=self.user).devices,['iphone'])
 
-class NameOnlyOnboardingTests(TestCase):
+class IdentityOnboardingTests(TestCase):
     setUp=registration.RegistrationFlowTests.setUp
     feed=registration.RegistrationFlowTests.feed
 
-    def test_signup_finishes_after_name_without_device_question(self):
+    def test_signup_collects_devices_then_offers_existing_subscription(self):
         self.feed(text='/start VALID')
         self.feed(callback='onboarding_no_subscription')
         self.feed(text='کاربر آزمایشی')
         user=User.objects.get(telegram_id=2,brand=self.brand)
+        self.assertEqual(BotState.objects.get(user=user).state_data['step'],'device')
+        self.feed(callback='setup_device_windows')
+        self.feed(callback='finish_devices')
+        self.assertEqual(BotState.objects.get(user=user).state_data['step'],'claim_existing_subscription')
+        self.feed(callback='onboarding_finish_claims')
         self.assertEqual(BotState.objects.get(user=user).current_state,'main_menu')
-        self.assertEqual(UserProfile.objects.get(user=user).devices,[])
+        self.assertEqual(UserProfile.objects.get(user=user).devices,['windows'])
         self.assertIsNone(user.phone_number)

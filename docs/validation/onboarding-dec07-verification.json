@@ -1,0 +1,33 @@
+{
+  "date": "2026-12-07",
+  "base_release": "totnet-purchase-ui-2026-12-06-v2.zip",
+  "test_database": "isolated SQLite",
+  "discovered_tests": 439,
+  "passed": 436,
+  "skipped": 3,
+  "failures": 0,
+  "errors": 0,
+  "postgresql_current_validation": "not performed; local PostgreSQL could not start",
+  "django_check": "PASS",
+  "migration_drift": "NONE",
+  "new_migrations": [],
+  "changed_python_files": [
+    "apps/bot/clinic_ui.py",
+    "apps/bot/dispatcher.py",
+    "apps/bot/handlers/base.py",
+    "apps/bot/handlers/start.py",
+    "apps/bot/handlers/subscriptions.py",
+    "apps/bot/test_clinic_ui.py",
+    "apps/bot/test_onboarding_dec07.py",
+    "apps/bot/test_purchase_context.py",
+    "apps/bot/test_receipt_display_20261024.py",
+    "apps/bot/test_registration.py",
+    "apps/bot/test_release_dec04.py",
+    "apps/referrals/test_campaign_rollout_20261024.py",
+    "apps/subscriptions/presentation.py"
+  ],
+  "bank_payment_code_unchanged": true,
+  "production_deployment": false,
+  "apk_changed": false,
+  "telegram_history_limit": "Deletes known private inputs and remembered bot prompts; cannot enumerate untracked old chat history."
+}

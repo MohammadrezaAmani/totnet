@@ -68,6 +68,13 @@ class RepresentativeFlowTests(TestCase):
         self.assertTrue(self.sends(9000))
         self.assertTrue(any(f'rep:reply:{ticket.pk}' in str(call.reply_markup) for call in self.sends(55)))
 
+    def test_app_context_is_delivered_to_representative_and_admin(self):
+        self.ticket.client_app='v2box'
+        self.ticket.save(update_fields=['client_app'])
+        async_to_sync(self.handlers['support']._notify_admins_new_ticket)(self.owner,self.ticket)
+        self.assertTrue(any('V2box' in (c.text or '') for c in self.sends(55)))
+        self.assertTrue(any('V2box' in (c.text or '') for c in self.sends(9000)))
+
     def test_connectix_without_representative_keeps_admin_route(self):
         ticket = async_to_sync(self.handlers['support']._create_ticket)(self.owner, self.category,
             'Primary issue', 'Connection to the primary service is failing.', provider_id=self.primary.pk)
@@ -322,7 +329,7 @@ class RepresentativeMigrationTests(TransactionTestCase):
         general = SupportCategory.objects.create(brand=self.brand, name='Migration technical issue')
         legacy = SupportCategory.objects.create(brand=self.brand, name='Migration legacy issue', kind='legacy_referrals')
         first = SupportTicket.objects.create(brand=self.brand, customer=self.user, category=general,
-            related_subscription=self.sub, subject='Preserve me', description='Original description')
+            related_subscription=self.sub, subject='Preserve me', description='Original description', device_type='windows')
         second = SupportTicket.objects.create(brand=self.brand, customer=self.user, category=legacy,
             related_subscription=self.sub, subject='Legacy', description='Keep admin route')
         executor = MigrationExecutor(connection)
@@ -335,6 +342,7 @@ class RepresentativeMigrationTests(TransactionTestCase):
             second.refresh_from_db()
             self.assertEqual(first.vpn_provider_id, self.sub.vpn_provider_id)
             self.assertEqual(first.description, 'Original description')
+            self.assertEqual(first.device_types, ['windows'])
             self.assertIsNone(second.vpn_provider_id)
             self.sub.refresh_from_db()
             self.assertEqual(self.sub.owner_id, self.user.pk)

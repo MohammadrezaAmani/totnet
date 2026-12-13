@@ -220,10 +220,27 @@ class SubscriptionDetailAndAccountTests(TestCase):
     def test_details_contain_only_requested_fields(self):
         async_to_sync(self.handler.show_subscription_details)(self.callback, self.sub.pk)
         text = self.bot.edit_message_text.call_args.kwargs["text"]
-        for part in ("نام اشتراک:", "نوع سرویس:", "نوع اشتراک:", "حجم باقی‌مانده:", "زمان باقی‌مانده:"):
+        for part in ("نام اشتراک:", "نوع سرویس:", "حجم باقی‌مانده:", "زمان باقی‌مانده:"):
             self.assertIn(part, text)
         for part in ("اطلاعات سرور", "تعداد اتصالات", "خریدار", "رمز عبور", "شناسه:"):
             self.assertNotIn(part, text)
+
+    def test_details_action_order_and_config_menu(self):
+        async_to_sync(self.handler.show_subscription_details)(self.callback,self.sub.pk)
+        keyboard=self.bot.edit_message_text.call_args.kwargs['reply_markup']
+        buttons=[b for row in keyboard.inline_keyboard for b in row]
+        self.assertEqual([b.callback_data for b in buttons],[
+            f'browse_renewal_plans_{self.sub.pk}',f'repurchase_subscription_{self.sub.pk}',
+            f'get_config_{self.sub.pk}',f'rename_subscription_{self.sub.pk}','my_subscriptions'])
+        self.assertEqual(buttons[0].style,'success')
+        self.assertIn('تمدید همین پلن',buttons[1].text)
+        self.assertNotIn('نوع اشتراک:',self.bot.edit_message_text.call_args.kwargs['text'])
+        with patch.object(self.handler,'generate_qr_code',return_value=b''):
+            async_to_sync(self.handler.get_subscription_config)(self.callback,self.sub.pk)
+        keyboard=self.bot.send_message.call_args.kwargs['reply_markup']
+        buttons=[b for row in keyboard.inline_keyboard for b in row]
+        self.assertNotIn('useful_category_install',[b.callback_data for b in buttons])
+        self.assertTrue(any('آموزش و دانلود اپ‌های پیشنهادی برای کانفیگ' in b.text for b in buttons))
 
     def test_only_total_usage_shown_without_scientific_notation(self):
         async_to_sync(self.handler.show_usage_statistics)(self.callback, self.sub.pk)

@@ -39,9 +39,9 @@ class Brand(models.Model):
         help_text="با فعال شدن این گزینه، کاربران جدید فقط با لینک دعوت فعال همین برند وارد می‌شوند. کاربران موجود محدودیتی ندارند.",
     )
     gift_expiry_hours = models.PositiveIntegerField(
-        "مهلت استفاده از هدیه (ساعت)", default=72,
+        "مهلت استفاده از هدیه (ساعت)", default=48,
         validators=[MinValueValidator(1), MaxValueValidator(720)],
-        help_text="پیش‌فرض ۷۲ ساعت پس از تأیید کامل پرداخت؛ حداکثر ۷۲۰ ساعت.",
+        help_text="لینک خرید برای دیگران تا ۴۸ ساعت پس از ایجاد معتبر است.",
     )
     show_free_plans = models.BooleanField(
         "نمایش پلن‌های رایگان در ربات",

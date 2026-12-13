@@ -101,6 +101,7 @@ class CampaignRolloutTests(TestCase):
         bot = MagicMock()
         bot.delete_message = AsyncMock()
         handler = StartHandler(bot, self.brand)
+        handler.reset_chat_controls = AsyncMock()
         sender = types.User(id=80903, is_bot=False, first_name="Tester")
         message = MagicMock()
         message.from_user = sender

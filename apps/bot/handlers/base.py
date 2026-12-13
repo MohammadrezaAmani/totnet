@@ -60,47 +60,65 @@ class BaseHandler:
                         return user, created
                     except User.DoesNotExist:
                         await cache.adelete(CACHE_KEY)
-        try:
-            user = await User.objects.aget(
-                telegram_id=telegram_user.id, brand=self.brand
-            )
-        except User.DoesNotExist:
+        user = await User.objects.filter(
+            telegram_id=telegram_user.id, brand=self.brand
+        ).order_by("pk").afirst()
+        if user is None:
             from apps.bot.admission import is_service_representative
             representative = await is_service_representative(self.brand.pk, telegram_user.id)
             if not representative and not await registration_allowed(self.brand.pk, referral_code):
                 raise InvitationRequired(INVITE_REQUIRED_MESSAGE)
-            username = telegram_user.username or f"tg_{self.brand.pk}_{telegram_user.id}"
-            if await User.objects.filter(username=username).aexists():
-                username = f"tg_{self.brand.pk}_{telegram_user.id}"
-            user = await User.objects.acreate(
-                telegram_id=telegram_user.id,
-                username=username,
-                first_name=telegram_user.first_name or "",
-                last_name=telegram_user.last_name or "",
-                brand=self.brand,
-                user_type=User.UserType.SUPPORT_AGENT if representative else User.UserType.CUSTOMER,
-            )
-            created = True
-
-            await BotState.objects.acreate(
-                user=user, brand=self.brand, current_state=BotState.StateType.MAIN_MENU
-            )
-            # Existing customers keep their access. Gate only newly created accounts
-            # when the brand has explicitly enabled the private-channel requirement.
-            from apps.accounts.models import UserProfile
-            from apps.brands.models import BrandConfiguration
-            custom_fields = await BrandConfiguration.objects.filter(brand_id=self.brand.pk).values_list("custom_fields", flat=True).afirst() or {}
-            required = bool(not representative and isinstance(custom_fields, dict) and custom_fields.get("required_channel_id"))
-            await UserProfile.objects.aupdate_or_create(
-                user=user,
-                defaults={"channel_join_required": required, "channel_join_verified": not required},
-            )
+            user, created = await self._register_telegram_user(telegram_user, representative)
         if created and user.user_type == User.UserType.CUSTOMER:
             from apps.bot.models import BehaviorEvent
             await BehaviorEvent.objects.aget_or_create(dedupe_key=f"joined:{self.brand.pk}:{user.pk}", defaults={"user": user, "brand": self.brand, "event": "joined", "outcome": "completed"})
         if use_cache:
             await cache.aset(CACHE_KEY, user.pk, timeout=cache_ttl)
         return user, created
+
+    @sync_to_async
+    def _register_telegram_user(self, telegram_user, representative):
+        from django.db import transaction, IntegrityError
+        from apps.accounts.models import UserProfile
+        from apps.brands.models import BrandConfiguration
+        import uuid
+        try:
+            with transaction.atomic():
+                # Serialize first registration across application workers.
+                Brand.objects.select_for_update().get(pk=self.brand.pk)
+                existing = User.objects.filter(
+                    brand=self.brand, telegram_id=telegram_user.id
+                ).order_by("pk").first()
+                if existing:
+                    return existing, False
+                fallback = f"tg_{self.brand.pk}_{telegram_user.id}"
+                username = telegram_user.username or fallback
+                if User.objects.filter(username=username).exists():
+                    username = fallback
+                while User.objects.filter(username=username).exists():
+                    username = f"{fallback}_{uuid.uuid4().hex[:12]}"
+                user = User.objects.create(
+                    telegram_id=telegram_user.id, username=username,
+                    first_name=telegram_user.first_name or "",
+                    last_name=telegram_user.last_name or "", brand=self.brand,
+                    user_type=User.UserType.SUPPORT_AGENT if representative else User.UserType.CUSTOMER,
+                )
+                BotState.objects.create(user=user, brand=self.brand,
+                    current_state=BotState.StateType.MAIN_MENU)
+                custom_fields = BrandConfiguration.objects.filter(
+                    brand_id=self.brand.pk).values_list("custom_fields", flat=True).first() or {}
+                required = bool(not representative and isinstance(custom_fields, dict)
+                                and custom_fields.get("required_channel_id"))
+                UserProfile.objects.create(user=user, channel_join_required=required,
+                                           channel_join_verified=not required)
+                return user, True
+        except IntegrityError:
+            existing = User.objects.filter(
+                brand=self.brand, telegram_id=telegram_user.id
+            ).order_by("pk").first()
+            if existing:
+                return existing, False
+            raise
 
     @sync_to_async
     def _first_section_visit(self, user_id: int, section: str, version: int = 1) -> bool:
@@ -227,24 +245,38 @@ class BaseHandler:
             .distinct()
         )
 
-    async def show_quick_keyboard(self, chat_id: int, user: User):
-        """Install the keyboard only when missing, not on every menu visit."""
-        from apps.bot.clinic_ui import quick_keyboard
-        from apps.bot.navigation import screen_lock
-        async with screen_lock(self.brand.pk,chat_id):
-            key = f"clinic-quick-menu:{self.brand.pk}:{user.pk}"
-            active = f"clinic-quick-active:{self.brand.pk}:{user.pk}"
-            if await cache.aget(active):
-                return
-            previous_id = await cache.aget(key)
-            sent = await self.bot.send_message(chat_id=chat_id,text="🩺 دسترسی سریع کلینیک",reply_markup=quick_keyboard())
-            if type(previous_id) is int and previous_id != sent.message_id:
-                try:
-                    await self.bot.delete_message(chat_id=chat_id,message_id=previous_id)
-                except Exception:
-                    logger.debug("Could not remove previous quick-menu anchor")
-            await cache.aset(key,sent.message_id,timeout=86400)
-            await cache.aset(active,True,timeout=86400)
+    async def delete_user_input(self, message):
+        """Remove a consumed private form input without exposing its contents."""
+        if message.chat.type != "private":
+            return False
+        try:
+            await self.bot.delete_message(chat_id=message.chat.id, message_id=message.message_id)
+            return True
+        except Exception:
+            logger.debug("Could not remove a consumed private form input")
+            return False
+
+    async def reset_chat_controls(self, chat_id, user, *, fresh_screen=False):
+        """Remove a legacy reply keyboard using the actual welcome screen."""
+        from aiogram import types
+        from apps.bot.clinic_ui import WELCOME
+        clean_key = f"clinic-clean-controls-v1:{self.brand.pk}:{user.pk}"
+        if not fresh_screen and await cache.aget(clean_key):
+            return
+        key = f"clinic-quick-menu:{self.brand.pk}:{user.pk}"
+        previous_id = await cache.aget(key)
+        await self.clear_previous_keyboard(chat_id, user)
+        if type(previous_id) is int:
+            try:
+                await self.bot.delete_message(chat_id=chat_id, message_id=previous_id)
+            except Exception:
+                logger.debug("Could not remove the legacy keyboard anchor")
+        await cache.adelete(key)
+        await self.invalidate_quick_keyboard(user)
+        sent = await self.bot.send_message(chat_id=chat_id, text=WELCOME,
+            parse_mode="HTML", reply_markup=types.ReplyKeyboardRemove())
+        await self.remember_profile_prompt(user, sent.message_id)
+        await cache.aset(clean_key, True, timeout=86400)
 
     async def invalidate_quick_keyboard(self, user: User):
         await cache.adelete(f"clinic-quick-active:{self.brand.pk}:{user.pk}")
@@ -267,13 +299,21 @@ class BaseHandler:
                             "message cannot be edited", "message_id_invalid",
                         )):
                             raise
-                        # Keep a noneditable historical message, but retire its buttons.
-                        try:
-                            await self.bot.edit_message_reply_markup(chat_id=chat_id,message_id=current,reply_markup=None)
-                        except TelegramBadRequest:
-                            pass
+                        previous = current
                         sent = await self.send_message_with_keyboard(chat_id,text,keyboard)
                         current = sent.message_id
+                        # Retire the replaced card only after its replacement exists.
+                        # A fresh welcome with ReplyKeyboardRemove may not be editable.
+                        try:
+                            await self.bot.delete_message(chat_id=chat_id, message_id=previous)
+                        except TelegramBadRequest:
+                            try:
+                                await self.bot.edit_message_reply_markup(
+                                    chat_id=chat_id, message_id=previous, reply_markup=None)
+                            except TelegramBadRequest:
+                                pass
+                        except Exception:
+                            logger.warning("Could not remove replaced bot card for user %s", user.pk)
             else:
                 sent = await self.send_message_with_keyboard(chat_id,text,keyboard)
                 current = sent.message_id
@@ -327,10 +367,12 @@ class BaseHandler:
             ],
             [
                 {"text": "🏆 چالش‌های فعال", "callback_data": "active_challenges"},
-                {"text": "📚 آکادمی(محتواهای کاربردی)", "callback_data": "useful_content"},
             ],
         ]
 
+        from apps.bot.inbox_models import InboxMessage
+        unread = await InboxMessage.objects.filter(user=user,brand=self.brand,read_at__isnull=True).acount() if user else 0
+        buttons.append([{'text':'📬 صندوق پیام‌ها'+(f' · {unread} جدید' if unread else ''),'callback_data':'inbox'}])
         from apps.brands.models import BrandConfiguration
         config, _ = await BrandConfiguration.objects.aget_or_create(brand=self.brand)
         hidden = set()

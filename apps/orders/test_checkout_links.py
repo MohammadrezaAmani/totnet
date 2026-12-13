@@ -105,7 +105,7 @@ class CheckoutLinksTests(TestCase):
         self.assertEqual(subscription.status, Subscription.SubscriptionStatus.PENDING)
         self.assertTrue(paid_gift_link(gift).startswith('https://t.me/gift_tests_bot?start=gift_'))
         self.assertEqual(issue_paid_gift(order_id=order.pk).pk, gift.pk)
-        self.assertAlmostEqual((gift.expires_at - gift.created_at).total_seconds(), 72*3600, delta=5)
+        self.assertAlmostEqual((gift.expires_at - gift.created_at).total_seconds(), 48*3600, delta=5)
 
     def test_gift_details_include_account_credentials_sub_link_and_claim_link(self):
         from apps.orders.gift_delivery import queue_ready_gift_details

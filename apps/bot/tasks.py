@@ -81,3 +81,5 @@ def recover_operational_notices(limit=100):
     for pk in candidates:
         send_operational_notice.delay(pk)
     return len(candidates)
+
+from .inbox_tasks import publish_due_inbox_campaigns

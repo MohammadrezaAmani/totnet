@@ -72,13 +72,13 @@ class ReceiptAndFormattingTests(SimpleTestCase):
     def test_registration_prompt_does_not_show_status_checklist(self):
         handler = StartHandler(MagicMock(), SimpleNamespace(name="Test", pk=1))
         handler.update_user_state = AsyncMock()
-        handler.send_profile_prompt = AsyncMock()
+        handler.render_navigation = AsyncMock()
         handler.show_quick_keyboard = AsyncMock()
         with patch("apps.bot.handlers.start.BotState") as states,              patch("apps.referrals.selectors.pill_progress", new_callable=AsyncMock,return_value={"outstanding":0}),              patch("apps.orders.models.GiftVoucher") as vouchers:
             vouchers.objects.filter.return_value.aexists=AsyncMock(return_value=False)
             states.objects.filter.return_value.aupdate = AsyncMock()
             async_to_sync(handler.show_profile_setup)(1, SimpleNamespace(pk=2))
-        prompt = handler.send_profile_prompt.await_args.args[2]
+        prompt = handler.render_navigation.await_args.args[2]
         self.assertNotIn("❌", prompt)
         self.assertNotIn("👤 نام کامل:", prompt)
         self.assertNotIn("📱 شماره تلفن:", prompt)

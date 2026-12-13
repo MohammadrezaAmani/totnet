@@ -21,6 +21,9 @@ def queue_ready_gift_details(*, order_id: int, recipient_id: int | None = None) 
     order = Order.objects.select_related("user", "plan", "brand").get(pk=order_id)
     if order.order_type != Order.OrderType.GIFT:
         return False
+    if recipient_id is None and order.recipient_id is not None:
+        # A delayed/retried buyer notification must not deliver the recipient's account.
+        return False
     subscription = Subscription.objects.filter(order=order, status=Subscription.SubscriptionStatus.ACTIVE).first()
     voucher = GiftVoucher.objects.filter(order=order).first()
     if not subscription or not voucher:
@@ -39,15 +42,14 @@ def queue_ready_gift_details(*, order_id: int, recipient_id: int | None = None) 
     # receive the exact same canonical account-details template.
     lines = [account_message(subscription, include_link=True)]
     if is_buyer:
-        lines.extend(("", "🎁 <b>لینک ورود مخصوص گیرنده</b>"))
         gift_link = paid_gift_link(voucher)
         if gift_link:
-            lines.extend(("", "🔗 لینک اختصاصی ورود کاربر نهایی:", escape(gift_link),
+            lines.extend(("", "🎁 <b>لینک ورود مخصوص گیرنده</b>", "🔗 لینک اختصاصی ورود کاربر نهایی:", escape(gift_link),
                           f"⏳ مهلت ورود: {jalali_date(voucher.expires_at, time=True)}",
-                          "ابتدا گیرنده باید وارد ربات شود و پروفایل خود را تکمیل کند. "
-                          "پس از آن اشتراک به نام او ثبت می‌شود."))
+                          "این لینک یک‌بارمصرف تا ۴۸ ساعت پس از ایجاد معتبر است. "
+                          "با ورود گیرنده، اشتراک به نام او ثبت و لینک غیرفعال می‌شود."))
         else:
-            logger.error("Gift %s ready but bot username is not valid", order.pk)
+            lines.append("لینک ورود گیرنده غیرفعال یا منقضی شده است؛ برای پیگیری با پشتیبانی تماس بگیرید.")
 
     buttons = (
         [

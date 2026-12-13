@@ -1,0 +1,20 @@
+{
+  "date": "2026-12-06",
+  "base_release": "totnet-launch-2026-12-05.zip",
+  "scope": "purchase UI layout and button colors",
+  "postgresql_related_tests": 17,
+  "test_result": "PASS",
+  "django_check": "PASS",
+  "new_migrations": [],
+  "new_panel_api_integrations": false,
+  "production_deployment": false,
+  "telegram_live_visual_acceptance": false,
+  "changed_python_files": [
+    "apps/bot/clinic_ui.py",
+    "apps/bot/test_purchase_context.py",
+    "apps/bot/handlers/plan_picker.py"
+  ],
+  "revision": 2,
+  "revision_change": "Label only: تأیید و ادامه خرید; callback and behavior unchanged",
+  "revision_validation": "Python syntax and packaged file hashes verified; 17 passing tests recorded before this label-only revision"
+}

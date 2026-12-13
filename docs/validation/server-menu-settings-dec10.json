@@ -1,0 +1,15 @@
+{
+  "date": "2026-12-10",
+  "server": "130.185.121.156",
+  "menu_settings_verified": {
+    "migration_mode": false,
+    "referral_system_enabled": true,
+    "allow_manual_referrer": true,
+    "wallet_system_enabled": true,
+    "support_system_enabled": true,
+    "analytics_enabled": true
+  },
+  "unrelated_settings_preserved": true,
+  "code_deployed": false,
+  "expected_customer_main_menu_buttons": 8
+}

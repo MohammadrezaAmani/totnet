@@ -11,7 +11,7 @@ from html import escape
 from apps.bot.models import BotState
 from apps.subscriptions.catalog import get_cached_plans
 from apps.subscriptions.selection import duration_key, duration_label, traffic_key, traffic_label
-from apps.subscriptions.policy import blocked_duration_key, temporary_duration_blocked
+from apps.subscriptions.policy import blocked_duration_key, temporary_duration_blocked, TEMPORARILY_UNAVAILABLE_TEXT
 from apps.subscriptions.presentation import plan_gift_label
 from apps.subscriptions.models import Subscription
 from django.db.models import Q
@@ -51,9 +51,11 @@ class PlanPickerMixin:
 
     @staticmethod
     def _picker_button(picker, label, action, value=""):
-        result={"text":label,"callback_data":f"pf:{picker['token']}:{action}:{value}"}
-        if action == "header" or (action == "device" and value in {"iphone","android_samsung","android_other"}) or (action in {"users","allusers"} and value in {"1","2"}):
-            result["style"]="success"
+        result = {"text": label, "callback_data": f"pf:{picker['token']}:{action}:{value}"}
+        if action == "header":
+            result["style"] = "primary"
+        elif action == "next" or (action == "range" and value == "u" and picker['category'] == 'normal'):
+            result["style"] = "success"
         return result
 
     @staticmethod
@@ -104,8 +106,11 @@ class PlanPickerMixin:
         for key, low, high, label in groups:
             matching = [p for p in plans if self._volume(p)
                         and low <= Decimal(traffic_key(p)[1:]) <= high]
-            if matching:
+            if matching or (key == 'c' and picker['category'] in {'normal','royal'}
+                    and any(traffic_key(p) == 'u' for p in plans)):
                 result.append((key, label))
+        if picker['category'] in {'normal','royal'} and any(traffic_key(p) == 'u' for p in plans):
+            result.append(('u','نامحدود'))
         return result
 
     def _filtered(self, plans, picker):
@@ -115,12 +120,23 @@ class PlanPickerMixin:
                 and Decimal(traffic_key(p)[1:]) >= self._min_volume(
                     picker["category"], picker["duration"])]
 
+    def _comparison_plans(self, plans, picker):
+        return [p for p in plans if p.max_users == picker['users']
+                and duration_key(p) == picker['duration']
+                and ((self._volume(p) and Decimal(traffic_key(p)[1:]) >= self._min_volume(picker['category'],picker['duration']))
+                     or (picker['category'] in {'normal','royal'} and traffic_key(p) == 'u'))]
+
     def _range_plans(self, plans, picker):
         ranges = self._volume_ranges(picker, plans)
         if picker["range"] not in {key for key, _ in ranges}:
             return []
         # Filter using the actual range boundaries, not an index inferred from visible ranges.
         key = picker["range"]
+        if key == 'u':
+            volumes = [p for p in plans if self._volume(p)]
+            highest = max((Decimal(traffic_key(p)[1:]) for p in volumes),default=None)
+            return [p for p in plans if traffic_key(p) == 'u'
+                    or (self._volume(p) and Decimal(traffic_key(p)[1:]) == highest)]
         minimum = self._min_volume(picker["category"], picker["duration"])
         if picker["category"] == "royal":
             boundaries = {
@@ -135,7 +151,8 @@ class PlanPickerMixin:
                 "c": (Decimal(100), Decimal("Infinity")),
             }
         lo, hi = boundaries[key]
-        return [p for p in plans if lo <= Decimal(traffic_key(p)[1:]) <= hi]
+        return [p for p in plans if (self._volume(p) and lo <= Decimal(traffic_key(p)[1:]) <= hi)
+                or (key == 'c' and picker['category'] in {'normal','royal'} and traffic_key(p) == 'u')]
 
     @staticmethod
     def _unique_volume_plans(plans):
@@ -147,6 +164,48 @@ class PlanPickerMixin:
         return sorted(chosen.values(), key=lambda p: (
             p.display_order, p.pk))
 
+    async def hardened_pages(self, user, picker, results, universe, size):
+        from apps.subscriptions.free_plan_display import hardening_ids, display_pages
+        all_plans = list({p.pk:p for p in [*universe,*results]}.values())
+        eligible = await hardening_ids(user,self.brand.pk,all_plans)
+        credits = {c:await self.purchase_credit(user,c) for c in {p.currency for p in all_plans}}
+        extra=[]
+        if picker.get('stage')=='results':
+            filtered=self._comparison_plans(universe,picker)
+            ranges=self._volume_ranges(picker,filtered)
+            keys=[key for key,_ in ranges]
+            if picker.get('range') in keys and keys.index(picker['range'])+1<len(keys):
+                extra=[p for p in self._range_plans(filtered,dict(picker,range=keys[keys.index(picker['range'])+1])) if self._volume(p)]
+            universe=filtered
+        return display_pages(results,credits,eligible,size,filtered=picker.get('stage')=='results' and picker.get('range')!='u',
+                             universe=universe,next_plans=extra),credits
+
+    def _range_candidates(self,catalog,picker):
+        matching = self._range_plans(self._comparison_plans(catalog,picker),picker)
+        if picker['category'] not in {'normal','royal'}:
+            ranges = self._volume_ranges(picker,self._filtered(catalog,picker))
+            if ranges and picker['range']==ranges[-1][0]:
+                matching.extend(p for p in catalog if traffic_key(p)=='u'
+                    and p.max_users==picker['users'] and duration_key(p)==picker['duration'])
+        return matching
+
+    async def _ordered_plan_pages(self,user,picker,results,catalog):
+        # Respect the explicit panel order, rather than replacing it with price/volume sorting.
+        results = sorted(results, key=lambda p: (p.display_order, p.pk))
+        from apps.subscriptions.ordering import customer_plan_order
+        from asgiref.sync import sync_to_async
+        results = await sync_to_async(customer_plan_order)(results, user)
+        if picker.get("stage") == "results":
+            results.sort(key=lambda p: traffic_key(p) == "u")  # comparison option last
+            # Keep a comparison choice on page 1 even for a long top bucket.
+            if len(results) > self.RESULT_PAGE_SIZE:
+                for index, candidate in enumerate(results):
+                    if traffic_key(candidate) == "u" and index >= self.RESULT_PAGE_SIZE:
+                        results.insert(self.RESULT_PAGE_SIZE - 1, results.pop(index))
+                        break
+        pages, credits = await self.hardened_pages(user,picker,results,catalog,self.RESULT_PAGE_SIZE)
+        return pages, credits
+
     async def render_plan_picker(self, callback, user, picker):
         catalog = await self._picker_catalog(picker, user)
         volume_plans = [
@@ -155,6 +214,7 @@ class PlanPickerMixin:
         ]
         unlimited_plans = [p for p in catalog if traffic_key(p) == "u"]
         time_plans = [p for p in catalog if traffic_key(p) == "n"]
+        bundle_plans = volume_plans + (unlimited_plans if picker['category'] in {'normal','royal'} else [])
         rows = []
         lines = [f"🛒 <b>{escape(self.CATEGORY_LABELS[picker['category']])}</b>"]
         stage = picker["stage"]
@@ -162,42 +222,55 @@ class PlanPickerMixin:
         if not catalog:
             lines.append("\nدر حال حاضر اشتراک فعالی برای این سرویس موجود نیست.")
         elif stage == "bundle":
-            from apps.support.ticket_policy import INTERNETS
-            from apps.bot.handlers.profile import ProfileHandler
-            lines.append("\nانتخاب‌ها را در همین صفحه مشخص کنید و در پایان «ثبت انتخاب‌ها» را بزنید. دستگاه و اینترنت چندانتخابی و اختیاری‌اند.")
-            rows.append([self._picker_button(picker,"نوع اینترنت (چندانتخابی)","header","internet")])
-            net_buttons=[self._picker_button(picker,("✅ " if key in picker.get("internets",[]) else "")+label,"internet",key) for key,label in INTERNETS.items()]
-            rows.extend(self._grid(net_buttons))
-            rows.append([self._picker_button(picker,"مدت زمان","header","duration")])
-            durations = sorted({duration_key(p) for p in volume_plans}, key=self._duration_sort, reverse=True)
+            lines.append("\nابتدا مدت اشتراک و تعداد کاربر را انتخاب کنید.")
+            lines.append(f"مدت: {duration_label(picker['duration']) if picker['duration'] else 'انتخاب نشده'}")
+            lines.append(f"تعداد کاربر: {picker['users'] or 'انتخاب نشده'}")
+            rows.append([self._picker_button(picker, "مدت اشتراک", "header", "duration")])
+            durations = sorted({duration_key(p) for p in bundle_plans}, key=self._duration_sort, reverse=True)
             rows.extend(self._grid([
-                self._picker_button(picker, ("🔴 " if blocked_duration_key(d, picker["category"]) else "✅ " if picker["duration"] == d else "") + duration_label(d), "duration", d)
+                self._picker_button(picker, ("🔴 " if blocked_duration_key(d, picker["category"]) else "✓ " if picker["duration"] == d else "") + duration_label(d), "duration", d)
                 for d in durations if d in self.STANDARD_MONTHS
             ]))
-            rows.append([self._picker_button(picker,"نوع دستگاه (چندانتخابی)","header","device")])
-            device_buttons=[self._picker_button(picker,("✅ " if key in picker.get("devices",[]) else "")+label,"device",key) for key,label in ProfileHandler.DEVICE_LABELS.items()]
-            rows.extend(self._grid(device_buttons,3))
-            rows.append([self._picker_button(picker,"تعداد کاربر","header","users")])
-            available = [p for p in volume_plans if not picker["duration"] or duration_key(p) == picker["duration"]]
+            rows.append([self._picker_button(picker, "تعداد کاربر", "header", "users")])
+            available = [p for p in bundle_plans if not picker["duration"] or duration_key(p) == picker["duration"]]
             rows.extend(self._grid([
-                self._picker_button(picker, ("✅ " if picker["users"] == n else "") + f"{n} کاربر", "users", str(n))
+                self._picker_button(picker, ("✓ " if picker["users"] == n else "") + f"{n} کاربر", "users", str(n))
                 for n in sorted({p.max_users for p in available if 1 <= p.max_users <= 4})
-            ], columns=4))
-            rows.append([self._picker_button(picker,"ثبت انتخاب‌ها و ادامه","next")])
+            ], columns=2))
+            if bundle_plans:
+                rows.append([self._picker_button(picker, "ادامه ← انتخاب حجم", "next")])
             if blocked_duration_key(picker["duration"], picker["category"]):
                 lines.append("🔴 مدت انتخاب‌شده غیرفعال است.")
             if not volume_plans:
                 lines.append("برای دیدن سایر اشتراک‌ها، «تمام اشتراک‌ها» را انتخاب کنید.")
+        elif stage in {"devices", "internets"}:
+            from apps.bot.handlers.profile import ProfileHandler
+            from apps.support.ticket_policy import INTERNETS
+
+            is_device = stage == "devices"
+            labels = ProfileHandler.DEVICE_LABELS if is_device else INTERNETS
+            action = "device" if is_device else "internet"
+            selected = picker.get(stage, [])
+            lines.append("\n<b>دستگاه‌های شما</b>" if is_device else "\n<b>اینترنت‌های شما</b>")
+            lines.append("می‌توانید چند گزینه انتخاب کنید؛ این بخش اختیاری است.")
+            lines.append("انتخاب‌شده: " + ("، ".join(escape(labels[key]) for key in selected if key in labels) or "هیچ‌کدام"))
+            short_labels = {"android_samsung": "اندروید · سامسونگ", "android_other": "اندروید · سایر"}
+            rows.extend(self._grid([
+                self._picker_button(picker, ("✓ " if key in selected else "") + short_labels.get(key, label), action, key)
+                for key, label in labels.items()
+            ], columns=2))
+            rows.append([self._picker_button(picker, "اینترنت‌ها ←" if is_device else "← دستگاه‌ها", "preferences", "internet" if is_device else "device")])
+            rows.append([self._picker_button(picker, "تأیید و ادامه خرید", "preferences_done")])
         elif stage == "ranges":
-            filtered = self._filtered(volume_plans, picker)
+            filtered = self._comparison_plans(catalog, picker)
             lines.append(f"\n🛒 تا این مرحله: {picker['users']} کاربر، {duration_label(picker['duration'])}")
-            lines.append("\n<b>بازه حجم را انتخاب کنید:</b>")
+            rows.append([self._picker_button(picker, "چه بازه حجمی می‌خواهید؟", "header", "range")])
             ranges = self._volume_ranges(picker, filtered)
             rows.extend(self._grid([self._picker_button(picker, label, "range", key)
                                     for key, label in ranges], 2))
             if not ranges:
                 lines.append("برای این ترکیب حجم فعالی موجود نیست؛ انتخاب‌ها را عوض کنید.")
-            rows.append([self._picker_button(picker, "🔙 مدت و تعداد کاربر", "back")])
+            rows.append([self._picker_button(picker, "🔙 ویرایش مدت و تعداد کاربر", "back")])
         elif stage == "all_type":
             lines.append("\nنوع اشتراک را انتخاب کنید:")
             if volume_plans:
@@ -214,23 +287,19 @@ class PlanPickerMixin:
             for p in sorted((p for p in unlimited_plans if p.max_users == 1 and duration_key(p) in self.STANDARD_MONTHS), key=lambda p: (p.display_order, p.pk)):
                 rows.append([{"text": f"{'🔴 ' if temporary_duration_blocked(p) else ''}{duration_label(duration_key(p))}{plan_gift_label(p)} • {self.format_price(self.payable_plan_price(p, credit_by_currency[p.currency]), p.currency)}",
                               "callback_data": f"select_plan_{p.pk}",
-                              "style": "danger" if temporary_duration_blocked(p) else None}])
+                              "style": None}])
             lines.append("\n<b>تعداد کاربران دیگر:</b>")
             rows.extend(self._grid([self._picker_button(picker, f"{n} کاربر", "allusers", str(n))
                                     for n in sorted({p.max_users for p in unlimited_plans if 1 < p.max_users <= 4})], 3))
             rows.append([self._picker_button(picker, "🔙 نوع اشتراک", "back")])
-        elif stage in {"results", "volume_list", "time_list", "unlimited_results"}:
+        elif stage in {"results", "volume_list", "time_list", "unlimited_results", "all_list"}:
             lines.append("\n💰 قیمت‌ها پس از کسر اعتبار نقد قابل‌استفاده شماست.")
             if stage == "results":
-                results = self._range_plans(self._filtered(volume_plans, picker), picker)
-                # Show the matching unlimited plan alongside high-volume subscriptions.
-                # Use the *highest existing* range, not a hardcoded 100GB threshold.
-                ranges = self._volume_ranges(picker, self._filtered(volume_plans, picker))
-                if ranges and picker["range"] == ranges[-1][0]:
-                    results.extend(p for p in unlimited_plans
-                                   if p.max_users == picker["users"]
-                                   and duration_key(p) == picker["duration"])
+                results = self._range_candidates(catalog,picker)
                 lines.append(f"\n🛒 تا این مرحله: {picker['users']} کاربر، {duration_label(picker['duration'])}")
+            elif stage == "all_list":
+                results = list(catalog)
+                lines.append("\nتمام اشتراک‌های این سرویس:")
             elif stage == "volume_list":
                 results = self._unique_volume_plans(volume_plans)
                 lines.append("\nاشتراک‌های حجمی — حجم و قیمت:")
@@ -249,30 +318,18 @@ class PlanPickerMixin:
                 results = [p for p in unlimited_plans if p.max_users == picker["users"]
                            and duration_key(p) in self.STANDARD_MONTHS]
                 lines.append(f"\n♾ اشتراک نامحدود — {picker['users']} کاربر")
-            # Respect the explicit panel order, rather than replacing it with price/volume sorting.
-            results = sorted(results, key=lambda p: (p.display_order, p.pk))
-            from apps.subscriptions.ordering import customer_plan_order
-            from asgiref.sync import sync_to_async
-            results = await sync_to_async(customer_plan_order)(results, user)
-            if stage == "results":
-                results.sort(key=lambda p: traffic_key(p) == "u")  # comparison option last
-                # Keep a comparison choice on page 1 even for a long top bucket.
-                if len(results) > self.RESULT_PAGE_SIZE:
-                    for index, candidate in enumerate(results):
-                        if traffic_key(candidate) == "u" and index >= self.RESULT_PAGE_SIZE:
-                            results.insert(self.RESULT_PAGE_SIZE - 1, results.pop(index))
-                            break
-            page_count = max(1, (len(results) + self.RESULT_PAGE_SIZE - 1) // self.RESULT_PAGE_SIZE)
-            picker["page"] = max(1, min(picker["page"], page_count))
-            credits = {c: await self.purchase_credit(user, c) for c in {p.currency for p in results}}
-            for p in results[(picker["page"]-1)*self.RESULT_PAGE_SIZE:picker["page"]*self.RESULT_PAGE_SIZE]:
+            rows.append([self._picker_button(picker, "کدام اشتراک را انتخاب می‌کنید؟", "header", "plan")])
+            pages, credits = await self._ordered_plan_pages(user,picker,results,catalog)
+            page_count = len(pages)
+            picker["page"] = max(1,min(picker["page"],page_count))
+            for p in pages[picker["page"]-1]:
                 label = (f"{duration_label(duration_key(p))} • {p.max_users} کاربر" if stage == "time_list"
                          else duration_label(duration_key(p)) if stage == "unlimited_results"
                          else "♾ نامحدود" if traffic_key(p) == "u"
                          else traffic_label(traffic_key(p)))
                 rows.append([{"text": f"{'🔴 ' if temporary_duration_blocked(p) else ''}{label}{plan_gift_label(p)} • {self.format_price(self.payable_plan_price(p, credits[p.currency]), p.currency)}",
                               "callback_data": f"select_plan_{p.pk}",
-                              "style": "danger" if temporary_duration_blocked(p) else None}])
+                              "style": None}])
             if not results:
                 lines.append("هیچ اشتراکی با این شرایط موجود نیست.")
             if page_count > 1:
@@ -282,27 +339,52 @@ class PlanPickerMixin:
                              if 1 <= page <= page_count])
             rows.append([self._picker_button(picker, "🔙 بازگشت", "back")])
 
-        if stage not in {"all_type", "volume_list", "time_list", "unlimited_users", "unlimited_results"}:
+        if stage not in {"all_type", "volume_list", "time_list", "unlimited_users", "unlimited_results", "all_list", "devices", "internets"}:
             rows.append([self._picker_button(picker, "📋 تمام اشتراک‌های این سرویس", "all")])
-        rows.append([{"text": "📖 راهنمای انتخاب سرویس", "callback_data": "service_guide"}])
-        rows.append([{"text": "🔙 سرویس‌ها", "callback_data": "purchase_subscription"}])
+        rows.append([
+            {"text": "راهنمای خرید", "callback_data": "service_guide"},
+            {"text": "بازگشت به سرویس‌ها", "callback_data": "purchase_subscription", "preserve_presentation": True},
+        ])
         trial = next((p for p in catalog if p.is_trial and p.max_users == 1
                       and p.service_category in ("normal", "royal")), None)
-        if trial:
+        if trial and stage not in {"devices", "internets"}:
             rows.insert(0, [{"text": "🎁 اکانت تست ۱ کاربر — " +
                             self.format_price(trial.discounted_price, trial.currency),
-                            "callback_data": f"select_plan_{trial.pk}", "style": "success"}])
+                            "callback_data": f"select_plan_{trial.pk}"}])
         old_state = await self.get_user_state(user)
         source_subscription_id = (old_state.state_data or {}).get("renewal_browse_source")
         await self.update_user_state(user, BotState.StateType.PURCHASE_FLOW, {
             "renewal_browse_source": source_subscription_id,
-            "step": "plan_selection" if stage in {"results", "volume_list", "time_list", "unlimited_users", "unlimited_results"} else "plan_filters",
+            "step": "plan_selection" if stage in {"results", "volume_list", "time_list", "unlimited_users", "unlimited_results", "all_list"} else "plan_filters",
             "service_category": picker["category"], "special_offers": False,
             "plan_picker": picker,
         })
         await self.edit_message_with_keyboard(callback.message.chat.id, callback.message.message_id,
                                              "\n".join(lines), self.create_keyboard(rows))
         await callback.answer()
+
+    async def select_catalog_plan(self, callback, plan_id):
+        from apps.bot.navigation import screen_lock
+        async with screen_lock(self.brand.pk, callback.message.chat.id):
+            user, _ = await self.get_or_create_user(callback.from_user)
+            state = await self.get_user_state(user)
+            picker = (state.state_data or {}).get('plan_picker') or {}
+            if picker.get('stage') != 'results':
+                await self.show_plan_details(callback, plan_id)
+                return
+            if (state.current_state != BotState.StateType.PURCHASE_FLOW
+                    or state.state_data.get('step') != 'plan_selection'):
+                await callback.answer('این انتخاب قبلاً پردازش شده یا منو قدیمی است.', show_alert=True)
+                return
+            catalog = await self._picker_catalog(picker, user)
+            matching = self._range_candidates(catalog,picker)
+            pages, _ = await self._ordered_plan_pages(user,picker,matching,catalog)
+            page=max(1,min(picker.get('page',1),len(pages)))
+            matching=pages[page-1]
+            if plan_id not in {p.pk for p in matching}:
+                await callback.answer('این اشتراک با تعداد کاربر، مدت و حجم انتخاب‌شده مطابقت ندارد.', show_alert=True)
+                return
+            await self.initiate_purchase(callback, plan_id)
 
     async def handle_plan_filter(self, callback):
         user, _ = await self.get_or_create_user(callback.from_user)
@@ -322,7 +404,15 @@ class PlanPickerMixin:
         stage = picker["stage"]
         if action == "header":
             await callback.answer();return
-        if action in {"device","internet"} and stage == "bundle":
+        if action == "preferences" and stage in {"bundle", "devices", "internets"} and value in {"device", "internet"}:
+            picker["stage"] = "devices" if value == "device" else "internets"
+            await self.render_plan_picker(callback, user, picker)
+            return
+        if action == "preferences_done" and stage in {"devices", "internets"}:
+            picker["stage"] = "bundle"
+            await self.render_plan_picker(callback, user, picker)
+            return
+        if action in {"device","internet"} and (stage == "bundle" or stage == {"device": "devices", "internet": "internets"}[action]):
             from apps.bot.handlers.profile import ProfileHandler
             from apps.support.ticket_policy import INTERNETS
             allowed=ProfileHandler.DEVICE_LABELS if action=="device" else INTERNETS
@@ -332,29 +422,32 @@ class PlanPickerMixin:
             selected=list(picker.get(key,[]))
             picker[key]=[v for v in selected if v!=value] if value in selected else selected+[value]
             await self.render_plan_picker(callback,user,picker);return
+        bundle = volume + ([p for p in catalog if traffic_key(p) == 'u'] if picker['category'] in {'normal','royal'} else [])
         if action == "duration" and stage == "bundle" and blocked_duration_key(value, picker["category"]):
-            await callback.answer("زمان درخواستی موقتاً غیرفعال است", show_alert=True)
+            await callback.answer(TEMPORARILY_UNAVAILABLE_TEXT, show_alert=True)
             return
         if action == "duration" and stage == "bundle":
-            allowed = {duration_key(p) for p in volume} & self.STANDARD_MONTHS
+            allowed = {duration_key(p) for p in bundle} & self.STANDARD_MONTHS
             if value in allowed:
                 picker["duration"] = value
-                if not any(duration_key(p) == value and p.max_users == picker["users"] for p in volume):
+                if not any(duration_key(p) == value and p.max_users == picker["users"] for p in bundle):
                     picker["users"] = 0
         elif action == "users" and stage == "bundle" and value.isdecimal():
-            available = [p for p in volume if not picker["duration"] or duration_key(p) == picker["duration"]]
+            available = [p for p in bundle if not picker["duration"] or duration_key(p) == picker["duration"]]
             if int(value) in {p.max_users for p in available if 1 <= p.max_users <= 4}:
                 picker["users"] = int(value)
         elif action == "next" and stage == "bundle":
-            if picker["duration"] and picker["users"] and self._filtered(volume, picker):
+            if picker["duration"] and picker["users"] and self._comparison_plans(catalog, picker):
                 picker.update(stage="ranges", range="", page=1)
             else:
                 await callback.answer("مدت زمان و تعداد کاربر معتبر را انتخاب کنید.",show_alert=True);return
         elif action == "range" and stage == "ranges":
-            if value in {key for key, _ in self._volume_ranges(picker, self._filtered(volume, picker))}:
+            if value in {key for key, _ in self._volume_ranges(picker, self._comparison_plans(catalog, picker))}:
                 picker.update(stage="results", range=value, page=1)
         elif action == "all":
-            picker.update(stage="all_type", page=1)
+            from apps.subscriptions.free_plan_display import hardening_ids
+            enabled = await hardening_ids(user,self.brand.pk,catalog)
+            picker.update(stage="all_list" if enabled else "all_type", page=1)
         elif action == "type" and stage == "all_type":
             if value == "volume" and volume:
                 picker.update(stage="volume_list", page=1)
@@ -365,11 +458,11 @@ class PlanPickerMixin:
         elif action == "allusers" and stage == "unlimited_users" and value.isdecimal():
             if int(value) in {p.max_users for p in catalog if traffic_key(p) == "u" and 1 < p.max_users <= 4}:
                 picker.update(stage="unlimited_results", users=int(value), page=1)
-        elif action == "page" and stage in {"results", "volume_list", "time_list", "unlimited_results"} and value.isdecimal():
+        elif action == "page" and stage in {"results", "volume_list", "time_list", "unlimited_results", "all_list"} and value.isdecimal():
             picker["page"] = min(int(value), 100000)
         elif action == "back":
             picker["stage"] = {"ranges": "bundle", "results": "ranges",
-                               "all_type": "bundle", "volume_list": "all_type", "time_list": "all_type",
+                               "all_list": "bundle", "all_type": "bundle", "volume_list": "all_type", "time_list": "all_type",
                                "unlimited_users": "all_type", "unlimited_results": "unlimited_users"}.get(stage, "bundle")
             picker["page"] = 1
         elif action == "stage" and value == stage:

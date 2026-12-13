@@ -132,6 +132,8 @@ def pay_order_with_wallet(
     except Order.DoesNotExist as exc:
         raise WalletCheckoutError("Order was not found") from exc
 
+    if order.order_type == Order.OrderType.GIFT:
+        raise WalletCheckoutError("خرید برای دیگران فقط با پرداخت نقدی امکان‌پذیر است؛ استفاده از امتیازات فعلاً غیرفعال است.")
     if order.user.crypto_only:
         raise WalletCheckoutError("پرداخت این حساب فقط با کریپتو مجاز است.")
     from apps.orders.renewal import is_renewal_order, validate_renewal_order, RenewalUnavailable

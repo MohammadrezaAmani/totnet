@@ -121,8 +121,10 @@ class SupportTicketAdmin(ForceDeleteAdminMixin, admin.ModelAdmin):
                     "subject",
                     "description",
                     "device_type",
+                    "device_types",
                     "internet_types",
                     "service_type",
+                    "client_app",
                 )
             },
         ),

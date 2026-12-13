@@ -1,0 +1,13 @@
+Creating test database for alias 'default'...
+
+..............................................................................................................................................................................................................................................................................................................................................................................................................................ss.......s...................
+----------------------------------------------------------------------
+Ran 443 tests in 27.122s
+
+OK (skipped=3)
+Destroying test database for alias 'default'...
+
+Found 443 test(s).
+System check identified no issues (0 silenced).
+Configured default-rewards-1f01f4a5: Profitable reward plan (USD) earns points; 10 completed points redeem this plan.
+Configured default-rewards-1f01f4a5: Profitable reward plan (USD) earns points; 10.00000000 completed points redeem this plan.

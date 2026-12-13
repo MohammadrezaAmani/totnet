@@ -11,7 +11,7 @@ from django.conf import settings
 
 from .models import SubscriptionPlan
 
-TEMPORARILY_UNAVAILABLE_TEXT = "🔴 زمان درخواستی موقتاً غیرفعال است. لطفاً اشتراک ۱ ماهه را انتخاب کنید."
+TEMPORARILY_UNAVAILABLE_TEXT = "موقتا غیر فعال\nبا ارتقا مدرک پزشکی ،این پلن ها آزاد خواهند شد"
 _GIFT_PATTERN = re.compile(r"\+\s*([0-9۰-۹٠-٩]{1,3})\s*d\b", flags=re.IGNORECASE)
 _DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
 
@@ -36,7 +36,7 @@ def plan_gift_days(plan):
 def temporary_duration_blocked(plan):
     """2/3 month subscriptions remain browseable, but cannot be ordered.
 
-    Controlled with an env-backed feature flag for re-enabling after catalog QA.
+    Temporarily blocked for every service until these plans can be enabled.
     """
     unit, value = plan.duration_unit, plan.duration_value
     months = value if unit == SubscriptionPlan.DurationUnit.MONTHS else (
@@ -44,20 +44,10 @@ def temporary_duration_blocked(plan):
         else value // 4 if unit == SubscriptionPlan.DurationUnit.WEEKS and value in (8, 12)
         else 0
     )
-    if plan.service_category == SubscriptionPlan.ServiceCategory.NORMAL:
-        return months == 3
-    if plan.service_category == SubscriptionPlan.ServiceCategory.ROYAL:
-        return False
-    return getattr(settings, "TEMP_DISABLE_2_3_MONTH_PLANS", True) and months in (2, 3)
+    return months in (2, 3)
 
 
 def blocked_duration_key(key, category=None):
-    if category == SubscriptionPlan.ServiceCategory.NORMAL:
-        return key in {"m3", "d90", "w12"}
-    if category == SubscriptionPlan.ServiceCategory.ROYAL:
-        return False
-    if not getattr(settings, "TEMP_DISABLE_2_3_MONTH_PLANS", True):
-        return False
     return key in {"m2", "m3", "d60", "d90", "w8", "w12"}
 
 

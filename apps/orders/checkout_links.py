@@ -91,6 +91,8 @@ def reserve_card_quote(*, order_id: str, user_id: int, brand_id: int, card_id: i
 
 
 def paid_gift_link(voucher: GiftVoucher) -> str | None:
+    if voucher.claimed_by_id or voucher.expires_at <= timezone.now():
+        return None
     username = (voucher.order.brand.bot_username or '').lstrip('@').strip()
     if not re.fullmatch(r'[A-Za-z0-9_]{5,32}', username):
         return None
@@ -113,7 +115,7 @@ def issue_paid_gift(*, order_id: int) -> GiftVoucher | None:
     if existing:
         return existing
     # Token is a bearer credential, not a sequential coupon code.
-    hours = min(max(order.brand.gift_expiry_hours, 1), 720)
+    hours = 48
     return GiftVoucher.objects.create(
         order=order, token=secrets.token_urlsafe(24),
         expires_at=timezone.now() + timedelta(hours=hours),
@@ -129,18 +131,24 @@ def claim_gift(*, token: str, brand_id: int, user_id: int, newly_registered: boo
     """Claim once, atomically; referral attribution is ONLY for new joiners."""
     if not token or len(token) > 64:
         raise GiftClaimError('کد هدیه معتبر نیست.')
-    gift = (GiftVoucher.objects.select_for_update().select_related('order', 'order__plan')
-            .filter(token=token, order__brand_id=brand_id).first())
+    order_id = GiftVoucher.objects.filter(token=token, order__brand_id=brand_id).values_list('order_id', flat=True).first()
+    if order_id is None:
+        raise GiftClaimError('لینک هدیه نامعتبر یا منقضی شده است.')
+    # Consistent order -> voucher -> recipient -> subscription lock order.
+    order = Order.objects.select_for_update().get(pk=order_id, brand_id=brand_id)
+    gift = GiftVoucher.objects.select_for_update().filter(token=token, order_id=order.pk).first()
     now = timezone.now()
     if not gift or (gift.expires_at <= now and not gift.claimed_by_id):
         raise GiftClaimError('لینک هدیه نامعتبر یا منقضی شده است.')
     if gift.claimed_by_id and gift.claimed_by_id != user_id:
         raise GiftClaimError('این کد هدیه قبلاً استفاده شده است.')
-    order = Order.objects.select_for_update().get(pk=gift.order_id)
     from apps.orders.renewal import is_renewal_order
     if is_renewal_order(order):
         raise GiftClaimError("این سفارش تمدید نیازمند بررسی پشتیبانی است.")
     if order.status not in (Order.OrderStatus.PAID, Order.OrderStatus.PROCESSING, Order.OrderStatus.COMPLETED):
+        raise GiftClaimError('پرداخت این هدیه هنوز تأیید نشده است.')
+    confirmed_total = order.payments.filter(status=Payment.PaymentStatus.CONFIRMED).aggregate(total=Sum('amount'))['total'] or Decimal(0)
+    if order.order_type != Order.OrderType.GIFT or confirmed_total < order.final_price:
         raise GiftClaimError('پرداخت این هدیه هنوز تأیید نشده است.')
     if order.user_id == user_id:
         raise GiftClaimError('نمی‌توانید هدیه خودتان را دریافت کنید.')
@@ -154,12 +162,7 @@ def claim_gift(*, token: str, brand_id: int, user_id: int, newly_registered: boo
         gift.claimed_at = now
         gift.new_member_at_claim = bool(newly_registered)
         gift.save(update_fields=['claimed_by', 'claimed_at', 'new_member_at_claim'])
-    # Reserve the voucher for this Telegram account, but do not transfer the
-    # paid VPN credentials until its initial profile is complete.
-    from apps.accounts.models import UserProfile
-    profile = UserProfile.objects.filter(user_id=user_id).first()
-    if not user.full_name:
-        return order
+    # Claim and ownership transfer complete on entry, before profile onboarding.
     order.recipient = user
     order.recipient_claimed_at = now
     order.save(update_fields=['recipient', 'recipient_claimed_at', 'updated_at'])
@@ -191,8 +194,7 @@ def claim_gift(*, token: str, brand_id: int, user_id: int, newly_registered: boo
     subscription = Subscription.objects.select_for_update().filter(order=order).first()
     if subscription:
         subscription.owner = user
-        subscription.display_name = (user.full_name or user.username)[:40]
-        subscription.save(update_fields=['owner', 'display_name', 'updated_at'])
+        subscription.save(update_fields=['owner', 'updated_at'])
     else:
         provider = order.plan.vpn_provider if order.plan.vpn_provider_id else VPNProvider.objects.filter(
             brand_id=brand_id, is_default=True, status=VPNProvider.ProviderStatus.ACTIVE
@@ -216,6 +218,11 @@ def claim_gift(*, token: str, brand_id: int, user_id: int, newly_registered: boo
         transaction.on_commit(
             lambda subscription_pk=subscription.pk: _enqueue_order_provisioning(subscription_pk)
         )
+    # Schedule the paid-order reward only after ownership/attribution commit.
+    from apps.referrals.services import _enqueue_claimed_gift_reward
+    payment = order.payments.filter(status=Payment.PaymentStatus.CONFIRMED).order_by('-created_at', '-pk').first()
+    if payment:
+        transaction.on_commit(lambda payment_id=str(payment.payment_id): _enqueue_claimed_gift_reward(payment_id))
     # Publish a single handover notification. The task evaluates the actual
     # reward ledger before mentioning a pill, including for an existing user
     # (whose transfer should be confirmed without inventing a referral reward).

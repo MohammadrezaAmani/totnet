@@ -60,7 +60,7 @@ class PurchaseHandler(PlanPickerMixin, BaseHandler):
     CATEGORY_LABELS = {
         SubscriptionPlan.ServiceCategory.NORMAL: "سرویس نرمال",
         SubscriptionPlan.ServiceCategory.ROYAL: "سرویس رویال",
-        SubscriptionPlan.ServiceCategory.IRAN_IP: "سرویس آی‌پی ایران",
+        SubscriptionPlan.ServiceCategory.IRAN_IP: "ip ایران",
     }
 
     async def get_plans(
@@ -97,12 +97,13 @@ class PurchaseHandler(PlanPickerMixin, BaseHandler):
             catalog.sort(key=lambda p: (not p.is_trial, p.display_order, p.pk))
         from apps.subscriptions.ordering import customer_plan_order
         catalog = await sync_to_async(customer_plan_order)(catalog, user)
-        total = len(catalog)
-        page_size = 10
-        last_page = max(1, (total + page_size - 1) // page_size)
-        page = max(1, min(page, last_page))
-        start = (page - 1) * page_size
-        plans = catalog[start:start + page_size]
+        from apps.subscriptions.free_plan_display import hardening_ids, display_pages
+        eligible=await hardening_ids(user,self.brand.pk,catalog)
+        credits={c:await self.purchase_credit(user,c) for c in {p.currency for p in catalog}}
+        pages=display_pages(catalog,credits,eligible,10)
+        last_page=len(pages)
+        page=max(1,min(page,last_page))
+        plans=pages[page-1]
 
         if not plans:
             text = "❌ در حال حاضر پلن فعالی در این بخش موجود نیست."
@@ -115,7 +116,7 @@ class PurchaseHandler(PlanPickerMixin, BaseHandler):
         else:
             title = "🛒 پلن‌های اشتراک"
 
-        text = f"{title}\n\nلطفاً یکی از پلن‌های زیر را انتخاب کنید:"
+        text = f"<b>{escape(title)}</b>\n\nلطفاً یکی از پلن‌های زیر را انتخاب کنید:"
         if last_page > 1:
             text += f"\nصفحهٔ {page} از {last_page}"
         keyboard_buttons = []
@@ -136,7 +137,7 @@ class PurchaseHandler(PlanPickerMixin, BaseHandler):
             keyboard_buttons.append(
                 [{"text": ("🔴 " if blocked else "") + plan_text,
                   "callback_data": f"select_plan_{plan.id}",
-                  "style": "danger" if blocked else None}]
+                  "style": None}]
             )
 
         navigation = []
@@ -188,15 +189,17 @@ class PurchaseHandler(PlanPickerMixin, BaseHandler):
         )
 
         text = f"""
-🛒 خرید اشتراک
+🛒 <b>خرید اشتراک</b>
 
-نوع سرویس را انتخاب کنید. برای مقایسهٔ سرویس‌ها می‌توانید ابتدا راهنمای انتخاب سرویس را ببینید.
+نوع سرویس را انتخاب کنید.
+برای مقایسهٔ سرویس‌ها می‌توانید ابتدا راهنمای انتخاب سرویس را ببینید.
         """
         text = await self.section_intro_once(user, "purchase", "ابتدا نوع سرویس را انتخاب کنید؛ قبل از پرداخت، مشخصات و مبلغ نهایی را مرور کنید.") + text
         services = [{"text": label, "callback_data": f"purchase_category_{category}", }
                     for category, label in self.CATEGORY_LABELS.items()]
-        services.append({"text": "💊 تجویز ویژه دکتر", "callback_data": "purchase_special", "style": "primary"})
-        buttons = [services[index:index + 2] for index in range(0, len(services), 2)]
+        services.append({"text": "💊 تجویز ویژه دکتر", "callback_data": "purchase_special", "style": "success"})
+        buttons = []
+        buttons += [services[index:index + 2] for index in range(0, len(services), 2)]
         buttons.extend([
             [{"text": "📖 راهنمای انتخاب سرویس", "callback_data": "service_guide"}],
             [{"text": "🔙 بازگشت", "callback_data": (
@@ -263,23 +266,23 @@ class PurchaseHandler(PlanPickerMixin, BaseHandler):
             [
                 [
                     {
-                        "text": "🌐 رفتن به سرویس نرمال",
+                        "text": "🌐 خرید سرویس نرمال",
                         "callback_data": f"purchase_category_{SubscriptionPlan.ServiceCategory.NORMAL}",
                     }
                 ],
                 [
                     {
-                        "text": "👑 رفتن به سرویس رویال",
+                        "text": "👑 خرید سرویس رویال",
                         "callback_data": f"purchase_category_{SubscriptionPlan.ServiceCategory.ROYAL}",
                     }
                 ],
                 [
                     {
-                        "text": "🇮🇷 رفتن به سرویس آی‌پی ایران",
+                        "text": "🇮🇷 خرید ip ایران",
                         "callback_data": f"purchase_category_{SubscriptionPlan.ServiceCategory.IRAN_IP}",
                     }
                 ],
-                [{"text": "💊 تجویز ویژه دکتر", "callback_data": "purchase_special", "style": "primary"}],
+                [{"text": "💊 تجویز ویژه دکتر", "callback_data": "purchase_special", "style": "success"}],
                 [{"text": "🔙 بازگشت", "callback_data": "purchase_subscription"}],
             ]
         )
@@ -349,15 +352,14 @@ class PurchaseHandler(PlanPickerMixin, BaseHandler):
         source_id = state_data.get("renewal_browse_source")
         if source_id:
             rows = [
-                [{"text": "✅ ادامه و پرداخت", "callback_data": f"renew_with_plan_{source_id}_{plan_id}", "style": "success"}],
-                [{"text": "💰 خرید بدون استفاده از امتیازات", "callback_data": f"renew_nocredit_{source_id}_{plan_id}"}],
+                [{"text": "ادامه و پرداخت", "callback_data": f"renew_with_plan_{source_id}_{plan_id}"}],
+                [{"text": "خرید بدون استفاده از امتیازات", "callback_data": f"renew_nocredit_{source_id}_{plan_id}"}],
             ]
         else:
             rows = [
-                [{"text": "✅ ادامه و پرداخت", "callback_data": f"purchase_plan_{plan_id}", "style": "success"}],
-                [{"text": "💰 خرید بدون استفاده از امتیازات", "callback_data": f"purchase_nocredit_{plan_id}"}],
-                [{"text": "👤 خرید برای دیگران", "callback_data": f"buy_for_other_{plan_id}"}],
-                [{"text": "👤 خرید برای دیگران بدون استفاده از امتیازات", "callback_data": f"buy_for_other_nocredit_{plan_id}"}],
+                [{"text": "ادامه و پرداخت", "callback_data": f"purchase_plan_{plan_id}"}],
+                [{"text": "خرید بدون استفاده از امتیازات", "callback_data": f"purchase_nocredit_{plan_id}"}],
+                [{"text": "👤 خرید برای دیگران", "callback_data": f"buy_for_other_{plan_id}", "style": "primary"}],
             ]
         rows.append([{"text": "🔙 بازگشت به پلن‌ها", "callback_data": back_callback}])
         keyboard = self.create_keyboard(rows)
@@ -388,6 +390,8 @@ class PurchaseHandler(PlanPickerMixin, BaseHandler):
     ):
         """Initiate purchase process"""
         user, _ = await self.get_or_create_user(callback.from_user)
+        if purchase_type in ('gift', 'other'):
+            use_wallet_credit = False
 
         state = await self.get_user_state(user)
         source_id = (state.state_data or {}).get("renewal_browse_source")
@@ -547,7 +551,7 @@ class PurchaseHandler(PlanPickerMixin, BaseHandler):
         )
         keyboard = self.create_keyboard([
             [{"text": "✅ خرید با امتیازات نقد", "callback_data": f"renewal_checkout_{subscription.pk}_credit"}],
-            [{"text": "💰 خرید بدون استفاده از امتیازات", "callback_data": f"renewal_checkout_{subscription.pk}_nocredit"}],
+            [{"text": "خرید بدون استفاده از امتیازات", "callback_data": f"renewal_checkout_{subscription.pk}_nocredit"}],
             [{"text": "🔙 بازگشت", "callback_data": f"renewal_details_{subscription.pk}"}],
         ])
         await self.edit_message_with_keyboard(callback.message.chat.id, callback.message.message_id, text, keyboard)
@@ -678,7 +682,7 @@ class PurchaseHandler(PlanPickerMixin, BaseHandler):
         quote_issued = await CardTransferQuote.objects.filter(order_id=order.pk).aexists()
         total_paid = await self._confirmed_order_payments(order)
         if order.status in {Order.OrderStatus.PENDING, Order.OrderStatus.AWAITING_PAYMENT}:
-            if (order.use_wallet_credit and not quote_issued
+            if (order.order_type != Order.OrderType.GIFT and order.use_wallet_credit and not quote_issued
                     and checkout_rounded_credit(
                         await self.purchase_credit(user, order.currency),
                         order.currency, due=order.final_price - total_paid,
@@ -712,16 +716,19 @@ class PurchaseHandler(PlanPickerMixin, BaseHandler):
         plan = order.plan
         text = (
             "💳 <b>انتخاب روش پرداخت</b>\n\n"
+            f"{escape(self.CATEGORY_LABELS.get(plan.service_category, plan.get_service_category_display()))}\n"
+            f"📋 {compact_plan_specs(plan)}\n\n"
             f"💰 مبلغ قابل پرداخت: {self._copyable_amount(remaining_due, order.currency)}\n\n"
             "💳 روش پرداخت را انتخاب کنید:"
         )
         if order.order_type == Order.OrderType.GIFT:
-            hours = self.brand.gift_expiry_hours
+            hours = 48
             text = (
                 "🎁 <b>خرید برای دیگران</b>\n"
+                "این خرید فقط با پرداخت نقدی انجام می‌شود؛ استفاده از امتیازات فعلاً امکان‌پذیر نیست.\n"
                 "بعد از تأیید پرداخت، مشخصات اشتراک و لینک ورود اختصاصی گیرنده برای شما ارسال می‌شود.\n"
-                f"گیرنده تا {hours} ساعت فرصت دارد با لینک وارد ربات شود و پروفایلش را تکمیل کند.\n"
-                "پس از تکمیل پروفایل، اشتراک از حساب شما به حساب گیرنده منتقل می‌شود. "
+                f"گیرنده تا {hours} ساعت فرصت دارد با لینک یک‌بارمصرف وارد ربات شود.\n"
+                "با ورود گیرنده، اشتراک از حساب شما به حساب او منتقل و لینک غیرفعال می‌شود. "
                 "پاداش معرفی در صورت احراز شرایط ثبت خواهد شد.\n\n"
             ) + text
         await self.update_user_state(
@@ -836,7 +843,7 @@ class PurchaseHandler(PlanPickerMixin, BaseHandler):
                 keyboard_buttons.append([{
                     "text": f"🏦 {card.bank_name} · {card.card_number[-4:]}",
                     "callback_data": f"select_card_{card.pk}_{order.order_id}",
-                    "style": self._card_button_style(card.card_color),
+                    "style": None,
                 }])
 
         total_paid = await self._confirmed_order_payments(order)
@@ -844,7 +851,7 @@ class PurchaseHandler(PlanPickerMixin, BaseHandler):
         wallet_amount = (
             checkout_rounded_credit(await self.purchase_credit(user, order.currency),
                                     order.currency, due=remaining_due)
-            if (order.use_wallet_credit and not await CardTransferQuote.objects.filter(
+            if (order.order_type != Order.OrderType.GIFT and order.use_wallet_credit and not await CardTransferQuote.objects.filter(
                 order_id=order.pk).aexists()) else 0
         )
         if wallet_amount > 0 and not user.crypto_only:
@@ -1036,7 +1043,7 @@ class PurchaseHandler(PlanPickerMixin, BaseHandler):
         rows = [[{
             "text": f"🏦 {card.bank_name} · {card.card_number[-4:]}",
             "callback_data": f"select_card_{card.pk}_{order_id}",
-            "style": self._card_button_style(card.card_color),
+            "style": None,
         }] for card in cards]
         rows.append([{"text": "🔙 روش‌های پرداخت", "callback_data": f"payment_methods_{order_id}"}])
         await self.edit_message_with_keyboard(
@@ -1350,9 +1357,9 @@ class PurchaseHandler(PlanPickerMixin, BaseHandler):
             )
             keyboard = self.create_keyboard([
                 [{"text": UsefulContentHandler.CATEGORY_LABELS[key],
-                  "callback_data": f"useful_category_{key}", "style": "success"}]
+                  "callback_data": f"useful_category_{key}"}]
                 for key in gift_help
-            ] + [[{"text": "🏠 منوی اصلی", "callback_data": "main_menu", "style": "success"}]])
+            ] + [[{"text": "🏠 منوی اصلی", "callback_data": "main_menu"}]])
         else:
             text = (
                 f"✅ رسید دریافت شد.\n🕐 تاریخ و ساعت ثبت: <code>{at}</code>\n"

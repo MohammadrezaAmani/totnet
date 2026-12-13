@@ -137,9 +137,6 @@ async def get_cached_plans(brand_id, *, refresh=False):
         # Detached instances contain scalar fields only; never cache ORM objects.
         plan = SubscriptionPlan(**values)
         plan.purchase_count = purchase_count
-        if (not plan.is_trial and plan.service_category == SubscriptionPlan.ServiceCategory.NORMAL
-                and temporary_duration_blocked(plan)):
-            continue
         if show_free_plans or plan.is_trial or plan.discounted_price > 0:
             plans.append(plan)
     return plans

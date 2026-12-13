@@ -188,6 +188,7 @@ def provision_paid_order(order_pk: int):
                 brand_id=order.brand_id,
                 user_ids=list(telegram_ids),
                 text=activation_text,
+                inbox_key=f'subscription-active:{subscription.pk}',
                 buttons_data=[
                     [
                         {

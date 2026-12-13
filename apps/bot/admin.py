@@ -7,6 +7,7 @@ from . import report_admin  # noqa: F401
 from apps.accounts.admin_delete import ForceDeleteAdminMixin
 
 from .models import BehaviorEvent, BotAnalytics, BotCommand, BotKeyboard, BotMessage, BotState
+from . import inbox_admin
 
 
 @admin.register(BotState)

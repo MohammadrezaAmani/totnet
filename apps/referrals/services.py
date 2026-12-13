@@ -1112,9 +1112,8 @@ def snapshot_gift_reward(*, order_id: int):
     last = payments.annotate(confirmed_at=Coalesce("verified_at", "created_at")).order_by("-confirmed_at", "-pk").first()
     from apps.subscriptions.policy import effective_reward_percent
     configured_percent, challenge = active_purchase_reward_percent(user_id=order.user_id, brand_id=order.brand_id, at=last.confirmed_at)
-    percent = (effective_reward_percent(order, configured_percent)
-               if configured_percent is not None and configured_percent > 0
-               else Decimal("0"))
+    program_active = ReferralProgram.objects.filter(brand_id=order.brand_id, is_active=True).exists()
+    percent = effective_reward_percent(order, configured_percent) if program_active else Decimal('0')
     Order.objects.filter(pk=order.pk).update(gift_reward_percent=percent, gift_reward_challenge=challenge)
 
 
@@ -1152,6 +1151,8 @@ def award_claimed_gift(*, order_id: int) -> Decimal:
     recipient = User.objects.select_for_update().get(pk=order.recipient_id)
     referral = Referral.objects.filter(referee=recipient, brand_id=order.brand_id).first()
     if recipient.brand_id != order.brand_id or not recipient.telegram_id:
+        return Decimal(0)
+    if program.require_phone_verification and (not recipient.phone_number or not recipient.is_verified):
         return Decimal(0)
     # An existing recipient must not become a new referral simply by claiming
     # a gift. New recipients are attributed atomically during /start claim.

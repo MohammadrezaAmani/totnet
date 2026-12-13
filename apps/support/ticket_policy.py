@@ -6,15 +6,22 @@ from apps.accounts.models import User
 from apps.subscriptions.models import Subscription
 from .models import SupportCategory, SupportTicket
 
-DEFAULT_CATEGORIES=('ثبت معرفی‌های گذشته','مشکل در نصب','مشکل اتصال','باز نشدن سایت یا اپ خاص','مشکل پرداخت','اشتراک و تمدید','سایر مسائل')
+DEFAULT_CATEGORIES=('قطعی یا کندی سرعت','پرداخت،خرید و تمدید','دریافت و استفاده از امتیازات','نصب برنامه ها و استفاده از اشتراک')
 INTERNETS={'mci':'همراه اول','irancell':'ایرانسل','rightel':'رایتل','adsl':'ADSL/VDSL','fiber':'فیبر نوری','other':'سایر'}
-SERVICES={'normal':'نرمال','royal':'رویال','iran_ip':'آی‌پی ایران'}
+TICKET_INTERNET_CHOICES={'mci':'همراه اول','irancell_rightel':'ایرانسل/رایتل','wifi':'وای فای (اپراتور در متن تیکت اعلام می‌شود)'}
+INTERNETS.update(TICKET_INTERNET_CHOICES)
+SERVICES={'normal':'نرمال','royal':'رویال','iran_ip':'ip ایران'}
 
 def ensure_defaults(brand):
+    # Keep historical categories/tickets and the separate manual-referral flow.
+    SupportCategory.objects.get_or_create(brand=brand,name='ثبت معرفی‌های گذشته',defaults={
+        'kind':'legacy_referrals','display_order':0,'is_active':True})
+    SupportCategory.objects.filter(brand=brand, kind='general').exclude(
+        name__in=DEFAULT_CATEGORIES).update(is_active=False)
     for index,name in enumerate(DEFAULT_CATEGORIES):
-        SupportCategory.objects.get_or_create(brand=brand,name=name,defaults={
-            'kind':'legacy_referrals' if index==0 else 'general','display_order':index,'is_active':True})
-        if index==0:SupportCategory.objects.filter(brand=brand,name=name).exclude(kind='legacy_referrals').update(kind='legacy_referrals')
+        SupportCategory.objects.update_or_create(brand=brand,name=name,defaults={
+            'kind':'general','display_order':index,'is_active':True})
+
 
 def active_subscription(user_id,brand_id):
     now=timezone.now()
@@ -68,3 +75,5 @@ def apply_legacy_ticket(ticket_id,at=None):
     ticket.status='resolved';ticket.resolved_at=now
     ticket.save(update_fields=['legacy_referral_applied_at','legacy_referral_error','status','resolved_at','updated_at'])
     return True
+
+CLIENT_APPS={'connectix':'Connectix','v2rayng':'V2rayng','streinsand':'Streinsand','v2box':'V2box','happ':'Happ','others':'others'}

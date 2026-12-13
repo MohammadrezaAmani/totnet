@@ -7,7 +7,6 @@ from decimal import Decimal, InvalidOperation
 from asgiref.sync import async_to_sync
 from celery import shared_task
 from django.conf import settings
-from django.core.management import call_command
 from django.db import transaction
 from django.utils import timezone
 
@@ -416,14 +415,8 @@ def sync_connectix_plans(self, provider_id: int):
     provider.last_sync = timezone.now()
     provider.save(update_fields=("last_sync", "updated_at"))
     transaction.on_commit(lambda: refresh_plan_catalog(provider.brand_id))
-    try:
-        call_command("setup_default_gamification", brand=provider.brand.slug)
-    except Exception as exc:
-        logger.exception(
-            "Could not seed default gamification for brand %s (%s)",
-            provider.brand.slug,
-            type(exc).__name__,
-        )
+    # Catalog refresh must never invent referral rates, rewards or challenges.
+    # Those business settings are configured separately by the owner.
     return len(synced_ids)
 
 

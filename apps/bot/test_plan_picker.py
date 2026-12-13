@@ -101,12 +101,12 @@ class PlanPickerTests(TestCase):
 
     @override_settings(TEMP_DISABLE_2_3_MONTH_PLANS=False)
     def test_initial_duration_and_users_come_before_ranges(self):
-        chosen = self.plan(70, users=2, months=2)
+        chosen = self.plan(70, users=2, months=1)
         self.plan(40, users=1, months=1)
         self.plan(40, users=2, months=2, category="royal")
         self.open_service()
         self.assertEqual(self.picker()["stage"], "bundle")
-        self.click("duration", "m2")
+        self.click("duration", "m1")
         self.click("users", "2")
         self.assertEqual(self.picker()["stage"],"bundle")
         self.click("next")
@@ -128,8 +128,7 @@ class PlanPickerTests(TestCase):
         third = self.plan(60, category="royal", months=3)
         self.open_service("royal")
         for duration, users, expected, bucket in (
-            ("m1", "1", first, "a"), ("m2", "1", second, "a"),
-            ("m3", "1", third, "b"),
+            ("m1", "1", first, "a"),
         ):
             self.click("duration", duration)
             self.click("users", users)
@@ -140,10 +139,13 @@ class PlanPickerTests(TestCase):
             self.assertEqual(selected, [f"select_plan_{expected.pk}"])
             self.click("back")
             self.click("back")
+        for duration in ('m2','m3'):
+            self.click('duration',duration)
+            self.assertEqual(self.picker()['stage'],'bundle')
 
     def test_all_plans_separates_volumetric_unlimited_and_time(self):
         volume = self.plan(30, users=1, months=1)
-        self.plan(60, users=2, months=3, price=100)
+        blocked = self.plan(60, users=2, months=3, price=100)
         unlimited = self.plan(None, users=1, months=2)
         other = self.plan(None, users=4, months=2)
         self.open_service()
@@ -153,7 +155,8 @@ class PlanPickerTests(TestCase):
         self.assertTrue(any("نامحدود" in name for name in labels))
         self.click("type", "volume")
         selected = [b for b in self.buttons() if b.callback_data.startswith("select_plan_")]
-        self.assertEqual([b.callback_data for b in selected], [f"select_plan_{volume.pk}"])
+        self.assertEqual([b.callback_data for b in selected], [f"select_plan_{volume.pk}", f"select_plan_{blocked.pk}"])
+        self.assertIn('🔴',selected[1].text)
         self.assertNotIn("کاربر", selected[0].text)
         self.click("back")
         self.click("type", "unlimited")
@@ -203,7 +206,7 @@ class PlanPickerTests(TestCase):
         self.click("duration", "m1")
         self.click("users", "1")
         self.click("next")
-        self.click("range", "b")  # Highest existing bucket: 61–99GB.
+        self.click("range", "u")  # Unlimited comparison includes the largest matching volume.
         visible = [b.callback_data for b in self.buttons() if b.callback_data.startswith("select_plan_")]
         self.assertEqual(visible, [f"select_plan_{one_month.pk}", f"select_plan_{unlimited.pk}"])
         self.assertNotIn(f"select_plan_{other_users.pk}", visible)
@@ -235,20 +238,20 @@ class PlanPickerTests(TestCase):
                          [f"select_plan_{second.pk}", f"select_plan_{first.pk}"])
 
     @override_settings(TEMP_DISABLE_2_3_MONTH_PLANS=True)
-    def test_royal_two_month_enabled_and_normal_three_month_blocked(self):
+    def test_royal_and_normal_two_and_three_months_are_blocked(self):
         normal_two = self.plan(volume=30, months=2, category="normal")
         normal_three = self.plan(volume=30, months=3, category="normal")
         royal_two = self.plan(volume=40, months=2, category="royal")
         self.open_service()
-        self.assertTrue(any("۲" in b.text and "🔴" not in b.text for b in self.buttons()))
+        self.assertTrue(any("۲" in b.text and "🔴" in b.text for b in self.buttons()))
         self.assertFalse(any("۳ ماه" in b.text for b in self.buttons()))
         self.click("duration", "m2")
         self.click("users", "1")
         self.click("next")
-        self.assertEqual(self.picker()["stage"], "ranges")
+        self.assertEqual(self.picker()["stage"], "bundle")
         self.feed(callback="purchase_subscription", user_id=1)
         self.feed(callback="purchase_category_royal", user_id=1)
-        self.assertTrue(any("🔴" not in b.text and "۲" in b.text for b in self.buttons()))
+        self.assertTrue(any("🔴" in b.text and "۲" in b.text for b in self.buttons()))
         self.feed(callback=f"select_plan_{royal_two.pk}", user_id=1)
         self.assertEqual(Order.objects.count(), 0)
         self.feed(callback=f"purchase_plan_{normal_three.pk}", user_id=1)

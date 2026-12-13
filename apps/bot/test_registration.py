@@ -190,7 +190,7 @@ class RegistrationFlowTests(TestCase):
             if isinstance(method, SendMessage) and method.text != "🩺 دسترسی سریع کلینیک"
         ]
         self.assertEqual(len(sent_texts), 1)
-        self.assertIn("خوش آمدید", sent_texts[0])
+        self.assertIn("welcome to  DR.VPN private clinic", sent_texts[0])
         self.assertNotIn("دعوت شما ثبت شد", sent_texts[0])
         self.assertNotIn("📖", sent_texts[0])
         self.assertEqual(
@@ -205,7 +205,7 @@ class RegistrationFlowTests(TestCase):
             if isinstance(method, SendMessage) and method.text != "🩺 دسترسی سریع کلینیک"
         ]
         self.assertEqual(len(sent_texts), 1)
-        self.assertIn("منوی اصلی", sent_texts[0])
+        self.assertTrue(any("منوی اصلی" in getattr(c, "text", "") for c in self.session.calls if getattr(c, "text", None)))
         self.assertNotIn("📖", sent_texts[0])
         self.assertNotIn("از منوی اصلی می‌توانید", sent_texts[0])
         self.assertEqual(
@@ -278,6 +278,7 @@ class RegistrationFlowTests(TestCase):
         self.feed(text="New User", user_id=2)
         self.feed(callback="setup_device_windows", user_id=2)
         self.feed(callback="finish_devices", user_id=2)
+        self.feed(callback="onboarding_finish_claims", user_id=2)
         self.feed(text="/start", user_id=2)
         self.assertEqual(
             BotState.objects.get(user__telegram_id=2).current_state, "main_menu"
@@ -306,12 +307,14 @@ class RegistrationFlowTests(TestCase):
         user=User.objects.get(telegram_id=2)
         self.feed(callback="onboarding_no_subscription")
         self.feed(text="کاربر نمونه")
-        self.assertEqual(BotState.objects.get(user=user).current_state,'main_menu')
+        self.assertEqual(BotState.objects.get(user=user).state_data['step'],'device')
         self.feed(callback="setup_device_windows")
         self.feed(callback="finish_devices")
         user.refresh_from_db()
         self.assertIsNone(user.phone_number)
-        self.assertEqual(UserProfile.objects.get(user=user).devices,[])
+        self.assertEqual(UserProfile.objects.get(user=user).devices,['windows'])
+        self.assertEqual(BotState.objects.get(user=user).state_data['step'],'claim_existing_subscription')
+        self.feed(callback='onboarding_finish_claims')
         self.assertEqual(BotState.objects.get(user=user).current_state,'main_menu')
         self.feed(callback="request_phone")
         self.assertEqual(BotState.objects.get(user=user).current_state,'main_menu')
@@ -364,6 +367,10 @@ class RegistrationFlowTests(TestCase):
         self.feed(callback="purchase_subscription", user_id=1)
         keyboard = self.session.calls[-2].reply_markup
         self.assertEqual([len(row) for row in keyboard.inline_keyboard], [2, 2, 1, 1])
+        self.assertFalse(any(b.callback_data=='purchase_question' for row in keyboard.inline_keyboard for b in row))
+        for row in keyboard.inline_keyboard:
+            for b in row:
+                self.assertEqual(b.style, 'success' if b.callback_data=='purchase_special' else None)
         self.feed(callback=f"select_plan_{plan.pk}", user_id=1)
         rendered = self.session.calls[-2].text
         self.assertIn(

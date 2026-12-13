@@ -111,17 +111,19 @@ class ReleaseTests(TestCase):
     def test_gender_is_removed_from_model(self):
         self.assertNotIn("gender", [f.name for f in UserProfile._meta.fields])
 
-    def test_name_finishes_onboarding_without_device_selection(self):
+    def test_name_advances_to_device_selection(self):
         from .handlers.start import StartHandler
 
         handler = StartHandler.__new__(StartHandler)
         handler._update_user_name = AsyncMock()
         handler.show_device_setup = AsyncMock()
         handler.finish_initial_devices = AsyncMock()
+        handler.delete_user_input = AsyncMock(return_value=True)
         msg = SimpleNamespace(text="Test Buyer", chat=SimpleNamespace(id=1))
         async_to_sync(handler._handle_name_step)(msg, self.user)
-        handler.finish_initial_devices.assert_awaited_once_with(1,self.user)
-        handler.show_device_setup.assert_not_awaited()
+        handler.show_device_setup.assert_awaited_once_with(1, self.user)
+        handler.finish_initial_devices.assert_not_awaited()
+        handler.delete_user_input.assert_awaited_once_with(msg)
 
     def test_profile_gate_requires_later_fields(self):
         self.assertFalse(purchase_profile_ready(self.user.pk, self.brand.pk))

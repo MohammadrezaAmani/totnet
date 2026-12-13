@@ -1,4 +1,6 @@
 import logging
+from apps.support.ticket_policy import CLIENT_APPS
+from apps.support.presentation import customer_reply_buttons, customer_reply_text
 from html import escape
 from utils.jalali import jalali_date
 from enum import Enum
@@ -3178,6 +3180,7 @@ UUID:  <code>{u.uuid}</code>
 👤 کاربر: {ticket.customer.username}
 📧 ایمیل: {ticket.customer.email}
 📋 موضوع: {escape(ticket.subject)}
+📲 برنامه: {escape(CLIENT_APPS.get(ticket.client_app, "انتخاب نشده"))}
 📝 توضیحات: {escape(ticket.description[:200])}...
 📊 وضعیت: {ticket.get_status_display()}
 📅 تاریخ: {ticket.created_at.strftime("%Y-%m-%d %H:%M")}
@@ -3461,13 +3464,8 @@ UUID:  <code>{u.uuid}</code>
                 try:
                     await self.bot.send_message(
                         chat_id=ticket.customer.telegram_id,
-                        text=(
-                            f"📩 <b>پاسخ به تیکت شما</b>\n\n"
-                            f"{escape(reply_text)}\n\n"
-                            f"━" * 20 + "\n"
-                            "برای ادامه مکالمه از منوی تیکت‌ها استفاده کنید."
-                        ),
-                        parse_mode="HTML",
+                        text=customer_reply_text(ticket, reply_text), parse_mode="HTML",
+                        reply_markup=self.create_keyboard(customer_reply_buttons(ticket.pk)),
                     )
                 except Exception as e:
                     logger.warning(f"Could not notify ticket user {ticket.customer.telegram_id}: {e}")
@@ -4430,15 +4428,10 @@ UUID:  <code>{u.uuid}</code>
             # Notify customer via bot
             if ticket.customer.telegram_id:
                 try:
-                    notify_text = f"""
-📬 پاسخ جدید به تیکت #{ticket.ticket_number}
-
-{message.text[:500]}
-
-برای مشاهده کامل پاسخ به بخش تیکت‌ها مراجعه کنید.
-                    """
                     await self.bot.send_message(
-                        ticket.customer.telegram_id, notify_text
+                        chat_id=ticket.customer.telegram_id,
+                        text=customer_reply_text(ticket, message.text), parse_mode="HTML",
+                        reply_markup=self.create_keyboard(customer_reply_buttons(ticket.pk)),
                     )
                 except Exception as e:
                     logger.error(f"Failed to notify customer: {e}")

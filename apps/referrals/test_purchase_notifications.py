@@ -273,7 +273,7 @@ class ReferrerPurchaseNotificationTests(TestCase):
             dedupe_key=f"gift-claim-referral:{order.pk}"
         )
         self.assertEqual(alert.user_id, self.buyer.pk)
-        self.assertIn("هدیه", alert.metadata["delivery_payload"]["text"])
+        self.assertIn("لینک اختصاصی", alert.metadata["delivery_payload"]["text"])
 
     def test_claiming_gift_as_existing_member_does_not_invent_referral(self):
         order, payment = self.purchase(order_type=Order.OrderType.GIFT)

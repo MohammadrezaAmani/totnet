@@ -1,0 +1,30 @@
+{
+  "date": "2026-12-07",
+  "base_release": "totnet-purchase-ticket-2026-12-07-v2.zip",
+  "test_database": "isolated SQLite",
+  "discovered_tests": 450,
+  "passed": 447,
+  "skipped": 3,
+  "failures": 0,
+  "errors": 0,
+  "django_check": "PASS",
+  "migration_drift": "NONE",
+  "new_migrations": [],
+  "changed_python_files": [
+    "apps/bot/clinic_ui.py",
+    "apps/bot/handlers/referrals.py",
+    "apps/bot/test_clinic_ui.py",
+    "apps/referrals/progress.py",
+    "apps/referrals/test_active_progress.py"
+  ],
+  "percent_per_distinct_active_referee": 8,
+  "percent_cap": 100,
+  "refresh": "Every main-menu, profile or referral-statistics render; existing local subscription data only",
+  "counter_database_queries": 1,
+  "new_provider_api_requests": false,
+  "financial_engine_unchanged": true,
+  "customer_visible_sample_business_data_added": false,
+  "production_server_deployment": false,
+  "postgresql_current_validation": "not performed",
+  "apk_changed": false
+}

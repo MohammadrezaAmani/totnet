@@ -201,3 +201,5 @@ class OperationalNotice(models.Model):
         db_table = "bot_operational_notices"
         ordering = ("created_at", "pk")
         indexes = [models.Index(fields=["sent_at", "created_at"], name="ops_notice_pending_idx")]
+
+from .inbox_models import InboxCampaign, InboxMessage
